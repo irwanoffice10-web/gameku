@@ -550,6 +550,13 @@ export const SEED_SETTINGS: ExamSettings = {
   hardCutoff: true,
   gamePolicy: 'free',
   webhookUrl: '',
+  brandName: 'NusaQuest',
+  brandLogoUrl: '',
+  heroKicker: 'Portal Ujian TKA HOTS · SMA Kelas X, XI & XII',
+  heroTitleLine1: 'Raih Prestasi',
+  heroTitleLine2: 'Lewat Petualangan',
+  heroSubtitle:
+    'Dunia belajar interaktif dan simulasi ujian berbasis NIS/NISN yang terasa seperti ekspedisi seru!',
 };
 
 export const SEED_ACCOUNTS: TeacherAccount[] = [

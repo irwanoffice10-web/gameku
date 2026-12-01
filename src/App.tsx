@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard';
 import { DualModeViewer } from './components/DualModeViewer';
 import { LandingPage } from './components/LandingPage';
@@ -24,7 +24,7 @@ import {
   Student,
   TeacherAccount,
 } from './types';
-import { sanitizeUrl } from './utils/security';
+import { resolvePortalBranding, sanitizeUrl } from './utils/security';
 import { assignAntiCheatPackage, storage } from './utils/storage';
 
 type AppView = 'landing' | 'lobby' | 'game' | 'result' | 'admin';
@@ -78,6 +78,11 @@ export default function App() {
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+
+  useEffect(() => {
+    const branding = resolvePortalBranding(settings);
+    document.title = `${branding.brandName} — Portal Belajar & Ujian HOTS`;
+  }, [settings]);
 
   const notify = useCallback((type: ToastType, message: string) => {
     const id = `toast-${Date.now()}-${Math.random()}`;
@@ -285,6 +290,7 @@ export default function App() {
           settings={settings}
           materials={materials}
           glossary={glossary}
+          results={results}
           onOpenMaterial={(m) => setViewingMaterial(m)}
           onStartGame={handleStartGame}
           onBackHome={() => setView('landing')}

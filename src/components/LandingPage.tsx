@@ -30,7 +30,7 @@ import {
   Student,
   TargetClass,
 } from '../types';
-import { isWithinSchedule } from '../utils/security';
+import { isWithinSchedule, resolvePortalBranding } from '../utils/security';
 import {
   ArenaDefenseIllustration,
   ArenaDirectIllustration,
@@ -64,6 +64,26 @@ const SparkleAccent: React.FC = () => (
   </svg>
 );
 
+function renderBrandWordmark(name: string): React.ReactNode {
+  const clean = name.trim();
+  if (clean.toLowerCase() === 'nusaquest') {
+    return (
+      <>
+        Nusa<span className="text-[#0D9488]">Quest</span>
+      </>
+    );
+  }
+  const parts = clean.split(/\s+/);
+  if (parts.length > 1) {
+    return (
+      <>
+        {parts[0]} <span className="text-[#0D9488]">{parts.slice(1).join(' ')}</span>
+      </>
+    );
+  }
+  return clean;
+}
+
 export const LandingPage: React.FC<LandingPageProps> = ({
   packages,
   materials,
@@ -85,6 +105,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     setFailedImages((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
   };
 
+  const branding = resolvePortalBranding(settings);
+  const showCustomLogo = Boolean(branding.brandLogoUrl && !failedImages['brand-logo']);
   const activePackagesCount = packages.filter((p) => p.active && p.questions.length > 0).length;
   const schedule = isWithinSchedule(settings);
 
@@ -252,9 +274,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             href="#top"
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] rounded-lg"
           >
-            <NusaQuestBookLogo className="w-8 h-8 shrink-0" />
-            <span className="font-display font-bold text-xl tracking-tight text-[#1D4ED8]">
-              Nusa<span className="text-[#0D9488]">Quest</span>
+            {showCustomLogo ? (
+              <img
+                src={branding.brandLogoUrl}
+                alt={branding.brandName}
+                referrerPolicy="no-referrer"
+                onError={() => markImageFailed('brand-logo')}
+                className="w-8 h-8 rounded-lg object-contain shrink-0"
+              />
+            ) : (
+              <NusaQuestBookLogo className="w-8 h-8 shrink-0" />
+            )}
+            <span className="font-display font-bold text-xl tracking-tight text-[#1D4ED8] max-w-[200px] sm:max-w-[260px] truncate">
+              {renderBrandWordmark(branding.brandName)}
             </span>
           </a>
 
@@ -414,21 +446,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {/* Centered Upper Hero Typography & Primary CTA */}
             <div className="relative z-10 max-w-2xl mx-auto text-center space-y-3.5">
               <div className="text-xs sm:text-sm font-semibold text-[#0F766E]">
-                Portal Ujian TKA HOTS · SMA Kelas X, XI &amp; XII
+                {branding.heroKicker}
               </div>
 
               <h1 className="font-display text-4xl sm:text-5xl lg:text-[58px] font-bold leading-[1.08] tracking-tight [text-wrap:balance]">
                 <span className="block text-[#1D4ED8] drop-shadow-[0_2px_8px_rgba(255,255,255,0.9)]">
-                  Raih Prestasi
+                  {branding.heroTitleLine1}
                 </span>
                 <span className="block text-[#0F766E] drop-shadow-[0_2px_8px_rgba(255,255,255,0.9)]">
-                  Lewat Petualangan
+                  {branding.heroTitleLine2}
                 </span>
               </h1>
 
               <p className="text-sm sm:text-base font-medium text-[#134E4A] max-w-md mx-auto leading-relaxed">
-                Dunia belajar interaktif dan simulasi ujian berbasis NIS/NISN yang terasa seperti
-                ekspedisi seru!
+                {branding.heroSubtitle}
               </p>
 
               <div className="pt-2">
@@ -993,8 +1024,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-white/20">
             <div className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <NusaQuestBookLogo className="w-8 h-8 shrink-0" />
-                <span className="font-display text-xl font-bold text-white">NusaQuest TKA</span>
+                {showCustomLogo ? (
+                  <img
+                    src={branding.brandLogoUrl}
+                    alt={branding.brandName}
+                    referrerPolicy="no-referrer"
+                    onError={() => markImageFailed('brand-logo')}
+                    className="w-8 h-8 rounded-lg object-contain shrink-0 bg-white/90 p-0.5"
+                  />
+                ) : (
+                  <NusaQuestBookLogo className="w-8 h-8 shrink-0" />
+                )}
+                <span className="font-display text-xl font-bold text-white">
+                  {branding.brandName}
+                </span>
               </div>
               <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
                 Portal pembelajaran interaktif dan game ujian HOTS Level C4–C6 bertema ekspedisi
@@ -1087,7 +1130,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           <div className="pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-white/85">
-            <span>NusaQuest TKA — Portal Pembelajaran &amp; Game Ujian HOTS Nusantara</span>
+            <span>{branding.brandName} — Portal Pembelajaran &amp; Game Ujian HOTS Nusantara</span>
             <span>Standar Ketuntasan KKM 75 · Penyimpanan Lokal Mandiri</span>
           </div>
         </div>

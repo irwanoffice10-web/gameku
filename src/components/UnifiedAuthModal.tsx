@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Clock, GraduationCap, Lock, ShieldCheck, UserCog, X } from 'lucide-react';
 import { ActiveAdminSession, ExamSettings, Student, TeacherAccount } from '../types';
-import { isWithinSchedule, simpleHash } from '../utils/security';
+import { isWithinSchedule, resolvePortalBranding, simpleHash } from '../utils/security';
 
 export type AuthModalRole = 'student' | 'admin';
 
@@ -124,7 +124,7 @@ export const UnifiedAuthModal: React.FC<UnifiedAuthModalProps> = ({
         <div className="px-6 py-5 bg-[#1B4332] text-[#FDF6E3] flex items-center justify-between gap-4">
           <div>
             <h2 id="unified-auth-title" className="text-xl font-bold font-display">
-              Gerbang Login NusaQuest
+              Gerbang Login {resolvePortalBranding(settings).brandName}
             </h2>
             <p className="text-xs text-[#FDF6E3]/80 mt-0.5">
               Masuk sebagai Siswa (NIS/NISN) atau Guru / Administrator dalam satu pintu

@@ -87,6 +87,12 @@ export interface ExamSettings {
   hardCutoff: boolean;
   gamePolicy: GamePolicy;
   webhookUrl: string;
+  brandName?: string;
+  brandLogoUrl?: string;
+  heroKicker?: string;
+  heroTitleLine1?: string;
+  heroTitleLine2?: string;
+  heroSubtitle?: string;
 }
 
 export interface TeacherAccount {

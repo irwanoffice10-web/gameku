@@ -56,6 +56,27 @@ export function resolveStudentPhotoUrl(rawUrl: string | undefined): string {
   return safe;
 }
 
+export const DEFAULT_PORTAL_BRANDING = {
+  brandName: 'NusaQuest',
+  brandLogoUrl: '',
+  heroKicker: 'Portal Ujian TKA HOTS · SMA Kelas X, XI & XII',
+  heroTitleLine1: 'Raih Prestasi',
+  heroTitleLine2: 'Lewat Petualangan',
+  heroSubtitle:
+    'Dunia belajar interaktif dan simulasi ujian berbasis NIS/NISN yang terasa seperti ekspedisi seru!',
+};
+
+export function resolvePortalBranding(settings: ExamSettings) {
+  return {
+    brandName: settings.brandName?.trim() || DEFAULT_PORTAL_BRANDING.brandName,
+    brandLogoUrl: resolveStudentPhotoUrl(settings.brandLogoUrl) || '',
+    heroKicker: settings.heroKicker?.trim() || DEFAULT_PORTAL_BRANDING.heroKicker,
+    heroTitleLine1: settings.heroTitleLine1?.trim() || DEFAULT_PORTAL_BRANDING.heroTitleLine1,
+    heroTitleLine2: settings.heroTitleLine2?.trim() || DEFAULT_PORTAL_BRANDING.heroTitleLine2,
+    heroSubtitle: settings.heroSubtitle?.trim() || DEFAULT_PORTAL_BRANDING.heroSubtitle,
+  };
+}
+
 export function formatTimeMMSS(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
   const mins = Math.floor(clamped / 60);

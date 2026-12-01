@@ -2,8 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   ArrowLeft,
+  ArrowRight,
+  Award,
   BarChart3,
   BookOpen,
+  CheckCircle2,
   CheckSquare,
   Clock,
   Compass,
@@ -17,13 +20,18 @@ import {
   Menu,
   Plus,
   Printer,
+  Search,
   Send,
   Settings,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   Users,
   X,
 } from 'lucide-react';
+import featuredIslandImg from '../assets/images/featured_nusaquest_island_1796152363972.jpg';
+import librarySosioXImg from '../assets/images/library_sosiologi_x_1796152363907.jpg';
 import {
   ActiveAdminSession,
   CognitiveLevel,
@@ -41,13 +49,16 @@ import {
   TeacherAccount,
 } from '../types';
 import {
+  DEFAULT_PORTAL_BRANDING,
   escapeHtml,
   formatClockHHMMSS,
   getGameModeLabel,
   isWithinSchedule,
+  resolvePortalBranding,
   sanitizeUrl,
   simpleHash,
 } from '../utils/security';
+import { NusaQuestBookLogo } from './StorybookArt';
 import { StudentAvatar } from './StudentAvatar';
 import { ConfirmState, ToastType } from './ToastConfirm';
 
@@ -108,6 +119,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('ringkasan');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [headerSearch, setHeaderSearch] = useState('');
+  const [logoFailed, setLogoFailed] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [nowClock, setNowClock] = useState(() => new Date());
   const topFormRef = useRef<HTMLDivElement | null>(null);
 
@@ -231,9 +245,70 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // --- TAB 1 HANDLERS ---
   const handleSaveSettings = () => {
     const clampedDuration = Math.max(1, Math.min(300, Number(draftSettings.durationMinutes) || 45));
-    const next = { ...draftSettings, durationMinutes: clampedDuration };
+    const next: ExamSettings = {
+      ...draftSettings,
+      durationMinutes: clampedDuration,
+      brandName: (draftSettings.brandName || '').trim() || DEFAULT_PORTAL_BRANDING.brandName,
+      brandLogoUrl: sanitizeUrl(draftSettings.brandLogoUrl),
+      heroKicker: (draftSettings.heroKicker || '').trim() || DEFAULT_PORTAL_BRANDING.heroKicker,
+      heroTitleLine1:
+        (draftSettings.heroTitleLine1 || '').trim() || DEFAULT_PORTAL_BRANDING.heroTitleLine1,
+      heroTitleLine2:
+        (draftSettings.heroTitleLine2 || '').trim() || DEFAULT_PORTAL_BRANDING.heroTitleLine2,
+      heroSubtitle:
+        (draftSettings.heroSubtitle || '').trim() || DEFAULT_PORTAL_BRANDING.heroSubtitle,
+    };
+    setDraftSettings(next);
     onSaveSettings(next);
-    notify('success', 'Pengaturan waktu & mode game ujian berhasil disimpan.');
+    notify('success', 'Pengaturan portal, tampilan depan & waktu ujian berhasil disimpan.');
+  };
+
+  const handleResetBranding = () => {
+    const next: ExamSettings = {
+      ...draftSettings,
+      ...DEFAULT_PORTAL_BRANDING,
+    };
+    setDraftSettings(next);
+    onSaveSettings(next);
+    notify('info', 'Tampilan depan & logo portal dikembalikan ke bawaan.');
+  };
+
+  const handleBrandLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const rawDataUrl = String(reader.result || '');
+      if (file.size <= 350 * 1024 || rawDataUrl.startsWith('data:image/svg')) {
+        setDraftSettings((s) => ({ ...s, brandLogoUrl: rawDataUrl }));
+        notify('info', `Logo "${file.name}" siap disimpan. Klik Simpan Pengaturan.`);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 256;
+        const ratio = Math.min(maxSide / img.width, maxSide / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setDraftSettings((s) => ({ ...s, brandLogoUrl: rawDataUrl }));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/png');
+        setDraftSettings((s) => ({ ...s, brandLogoUrl: compressed }));
+        notify('info', `Logo "${file.name}" disesuaikan ukurannya & siap disimpan.`);
+      };
+      img.onerror = () => {
+        notify('warning', 'Berkas logo tidak dapat diproses.');
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
   };
 
   // --- TAB 2 HANDLERS (STUDENTS) ---
@@ -1196,10 +1271,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     return matchGrade && matchSearch;
   });
 
+  const isSuperAdmin = session.role === 'superadmin';
+  const branding = resolvePortalBranding(settings);
+  const showCustomLogo = Boolean(branding.brandLogoUrl && !logoFailed);
+  const firstName = session.fullName.split(' ')[0] || session.fullName;
+
   const activeStudentsCount = students.filter((s) => (s.status || 'Aktif') === 'Aktif').length;
+  const activePackagesCount = packages.filter((p) => p.active && p.questions.length > 0).length;
   const tuntasCount = results.filter((r) => r.status === 'TUNTAS').length;
   const tuntasRate = results.length > 0 ? Math.round((tuntasCount / results.length) * 100) : 0;
   const totalQuestionsCount = packages.reduce((acc, p) => acc + p.questions.length, 0);
+
+  const ringRadius = 38;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringStrokeOffset = ringCircumference * (1 - Math.min(100, Math.max(0, tuntasRate)) / 100);
+
+  const topResultsBoard = [...results].sort((a, b) => b.score - a.score).slice(0, 5);
+
+  const renderBrandWordmark = (name: string) => {
+    const clean = name.trim();
+    if (clean.toLowerCase() === 'nusaquest') {
+      return (
+        <>
+          Nusa<span className="text-[#0284C7]">Quest</span>
+        </>
+      );
+    }
+    const parts = clean.split(/\s+/);
+    if (parts.length > 1) {
+      return (
+        <>
+          {parts[0]} <span className="text-[#0284C7]">{parts.slice(1).join(' ')}</span>
+        </>
+      );
+    }
+    return clean;
+  };
+
+  const handleGlobalSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = headerSearch.trim();
+    if (!q) return;
+    setStudentSearch(q);
+    setResultSearch(q);
+    setActiveTab('siswa');
+  };
 
   const navItems: {
     id: AdminTab;
@@ -1208,13 +1324,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     badge?: number;
     superOnly?: boolean;
   }[] = [
-    { id: 'ringkasan', label: 'Ringkasan', icon: Home },
+    { id: 'ringkasan', label: 'Beranda', icon: Home },
     { id: 'siswa', label: 'Database Siswa', icon: Users, badge: students.length },
     { id: 'paket', label: 'Multi-Paket Soal', icon: FileSpreadsheet, badge: packages.length },
     { id: 'materi', label: 'Materi & Ringkasan', icon: BookOpen, badge: materials.length },
     { id: 'rekap', label: 'Rekap Nilai', icon: BarChart3, badge: results.length },
     { id: 'analisis', label: 'Analisis Butir', icon: Settings },
-    { id: 'waktu', label: 'Waktu & Mode Game', icon: Clock },
+    { id: 'waktu', label: 'Tampilan & Waktu Ujian', icon: Clock },
     { id: 'akun', label: 'Akun Guru & Webhook', icon: KeyRound, superOnly: true },
   ];
 
@@ -1229,38 +1345,140 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setter(current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
   };
 
+  const quickFeatureTiles = isSuperAdmin
+    ? [
+        {
+          id: 'siswa' as AdminTab,
+          title: 'Database Siswa',
+          subtitle: `${activeStudentsCount} aktif · ${students.length} total`,
+          icon: Users,
+          cardBg: 'bg-[#F5F3FF]',
+          border: 'border-[#DDD6FE]',
+          iconBg: 'bg-[#EDE9FE]',
+          iconText: 'text-[#6D28D9]',
+        },
+        {
+          id: 'paket' as AdminTab,
+          title: 'Bank Soal HOTS',
+          subtitle: `${packages.length} paket · ${totalQuestionsCount} soal`,
+          icon: FileSpreadsheet,
+          cardBg: 'bg-[#FFF1F2]',
+          border: 'border-[#FECDD3]',
+          iconBg: 'bg-[#FFE4E6]',
+          iconText: 'text-[#E11D48]',
+        },
+        {
+          id: 'waktu' as AdminTab,
+          title: 'Tampilan & Waktu',
+          subtitle: `Logo, Hero · ${draftSettings.durationMinutes}m`,
+          icon: Clock,
+          cardBg: 'bg-[#F0FDF4]',
+          border: 'border-[#BBF7D0]',
+          iconBg: 'bg-[#DCFCE7]',
+          iconText: 'text-[#15803D]',
+        },
+        {
+          id: 'akun' as AdminTab,
+          title: 'Akun Guru & Webhook',
+          subtitle: `${accounts.length} akun pengelola`,
+          icon: KeyRound,
+          cardBg: 'bg-[#FFFBEB]',
+          border: 'border-[#FDE68A]',
+          iconBg: 'bg-[#FEF3C7]',
+          iconText: 'text-[#B45309]',
+        },
+      ]
+    : [
+        {
+          id: 'siswa' as AdminTab,
+          title: 'Peserta Didik',
+          subtitle: `${activeStudentsCount} siswa aktif`,
+          icon: Users,
+          cardBg: 'bg-[#F5F3FF]',
+          border: 'border-[#DDD6FE]',
+          iconBg: 'bg-[#EDE9FE]',
+          iconText: 'text-[#6D28D9]',
+        },
+        {
+          id: 'materi' as AdminTab,
+          title: 'Materi & Kisi-Kisi',
+          subtitle: `${materials.length} modul · ${glossary.length} kartu`,
+          icon: BookOpen,
+          cardBg: 'bg-[#FFF1F2]',
+          border: 'border-[#FECDD3]',
+          iconBg: 'bg-[#FFE4E6]',
+          iconText: 'text-[#E11D48]',
+        },
+        {
+          id: 'paket' as AdminTab,
+          title: 'Bank Soal HOTS',
+          subtitle: `${activePackagesCount} paket · ${totalQuestionsCount} soal`,
+          icon: FileSpreadsheet,
+          cardBg: 'bg-[#F0FDF4]',
+          border: 'border-[#BBF7D0]',
+          iconBg: 'bg-[#DCFCE7]',
+          iconText: 'text-[#15803D]',
+        },
+        {
+          id: 'analisis' as AdminTab,
+          title: 'Analisis & Rekap',
+          subtitle: `${results.length} riwayat nilai`,
+          icon: BarChart3,
+          cardBg: 'bg-[#FFFBEB]',
+          border: 'border-[#FDE68A]',
+          iconBg: 'bg-[#FEF3C7]',
+          iconText: 'text-[#B45309]',
+        },
+      ];
+
   return (
-    <div className="min-h-screen bg-[#FDF6E3] text-[#1B4332] flex">
+    <div className="min-h-screen bg-[#F4F8FC] text-[#0F172A] flex">
       {/* Mobile Sidebar Overlay */}
       {mobileSidebarOpen && (
         <div
           onClick={() => setMobileSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-[#0D2118]/60 lg:hidden"
+          className="fixed inset-0 z-40 bg-slate-900/45 backdrop-blur-xs lg:hidden"
         />
       )}
 
-      {/* Left Navigation Sidebar */}
+      {/* Left Navigation Sidebar (Lingora Clean White Style) */}
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-[#1B4332] text-[#FDF6E3] flex flex-col justify-between shrink-0 transition-transform duration-200 ${
+        className={`no-print fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-white border-r border-[#E2E8F0] flex flex-col justify-between shrink-0 transition-transform duration-200 ${
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
         <div className="p-5 space-y-6 overflow-y-auto">
           {/* Sidebar Brand */}
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-[#F59E0B] text-[#1B4332] flex items-center justify-center shrink-0">
-                <Compass className="w-5 h-5" />
-              </span>
-              <div>
-                <div className="font-display font-bold text-lg leading-none">NusaQuest</div>
-                <div className="text-[11px] text-[#FDE68A] mt-0.5">Panel Pengelola TKA</div>
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="flex items-center gap-2.5 min-w-0 text-left group"
+            >
+              {showCustomLogo ? (
+                <img
+                  src={branding.brandLogoUrl}
+                  alt={branding.brandName}
+                  referrerPolicy="no-referrer"
+                  onError={() => setLogoFailed(true)}
+                  className="w-9 h-9 rounded-xl object-contain shrink-0"
+                />
+              ) : (
+                <NusaQuestBookLogo className="w-9 h-9 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <div className="font-display font-bold text-lg leading-none truncate text-[#1E3A8A] group-hover:text-[#2563EB] transition-colors">
+                  {renderBrandWordmark(branding.brandName)}
+                </div>
+                <div className="text-[11px] font-medium text-[#64748B] mt-1 truncate">
+                  {isSuperAdmin ? 'Panel Super Admin' : 'Panel Guru Pengampu'}
+                </div>
               </div>
-            </div>
+            </button>
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(false)}
-              className="lg:hidden p-1.5 rounded-lg bg-white/10"
+              className="lg:hidden p-1.5 rounded-lg text-[#475569] hover:bg-[#F1F5F9]"
               aria-label="Tutup menu"
             >
               <X className="w-4 h-4" />
@@ -1270,7 +1488,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* Nav Links */}
           <nav className="space-y-1">
             {navItems
-              .filter((t) => !t.superOnly || session.role === 'superadmin')
+              .filter((t) => !t.superOnly || isSuperAdmin)
               .map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
@@ -1282,22 +1500,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setActiveTab(item.id);
                       setMobileSidebarOpen(false);
                     }}
-                    className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition-colors ${
+                    className={`w-full px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-[#FDF6E3] text-[#1B4332] shadow-xs'
-                        : 'text-[#FDF6E3]/80 hover:bg-white/10 hover:text-white'
+                        ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                        : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 truncate">
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          active ? 'text-[#2563EB]' : 'text-[#64748B]'
+                        }`}
+                      />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {typeof item.badge === 'number' && (
                       <span
-                        className={`font-mono text-[11px] px-1.5 py-0.5 rounded-md tabular-nums ${
-                          active
-                            ? 'bg-[#1B4332]/10 text-[#1B4332]'
-                            : 'bg-white/10 text-[#FDE68A]'
+                        className={`font-mono text-[11px] tabular-nums ${
+                          active ? 'text-[#1D4ED8] font-bold' : 'text-[#94A3B8]'
                         }`}
                       >
                         {item.badge}
@@ -1309,29 +1529,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </nav>
         </div>
 
-        {/* Bottom System & Profile Card */}
-        <div className="p-4 border-t border-white/15 space-y-3 bg-[#143627]">
-          <div className="p-3 rounded-xl bg-white/10 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between text-[#FDF6E3]/75">
-              <span>Gerbang Ujian</span>
-              <span
-                className={`font-bold ${
-                  schedulePreview.allowed ? 'text-emerald-300' : 'text-red-300'
-                }`}
-              >
-                {schedulePreview.allowed ? 'TERBUKA' : 'TERKUNCI'}
-              </span>
+        {/* Bottom Highlight Card & Account Footer */}
+        <div className="p-4 border-t border-[#E2E8F0] space-y-3">
+          {/* Role-Specific Bottom Action Card */}
+          <div className="p-4 rounded-2xl bg-[#F0F7FF] border border-[#DBEAFE] space-y-2.5 text-center">
+            <div className="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#D97706] mx-auto flex items-center justify-center">
+              {isSuperAdmin ? <ShieldCheck className="w-5 h-5" /> : <Gamepad2 className="w-5 h-5" />}
             </div>
-            <div className="font-mono font-bold text-sm tabular-nums text-[#FDE68A]">
-              {formatClockHHMMSS(nowClock)}
+            <div>
+              <div className="font-display font-bold text-sm text-[#0F172A]">
+                {isSuperAdmin ? 'Kendali Portal' : 'Uji Arena Soal'}
+              </div>
+              <p className="text-[11px] text-[#475569] mt-0.5 leading-snug">
+                {isSuperAdmin
+                  ? `Gerbang ${schedulePreview.allowed ? 'Terbuka' : 'Terkunci'} · ${formatClockHHMMSS(
+                      nowClock
+                    )}`
+                  : 'Pratinjau langsung mode soal & permainan siswa.'}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => (isSuperAdmin ? setActiveTab('waktu') : onTestGame('direct'))}
+              className="w-full py-2 px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold transition-colors whitespace-nowrap"
+            >
+              {isSuperAdmin ? 'Atur Portal & Waktu' : 'Uji Mode Fokus'}
+            </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="min-w-0">
-              <div className="text-xs font-bold truncate">{session.fullName}</div>
-              <div className="text-[11px] text-[#FDF6E3]/70">
-                {session.role === 'superadmin' ? 'Super Admin' : 'Guru Pengampu'}
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-[#DBEAFE] text-[#1D4ED8] font-display font-bold text-xs flex items-center justify-center shrink-0">
+                {firstName.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-[#0F172A] truncate">
+                  {session.fullName}
+                </div>
+                <div className="text-[11px] text-[#64748B]">
+                  {isSuperAdmin ? 'Super Admin' : 'Guru Pengampu'}
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -1339,7 +1576,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 type="button"
                 onClick={onBackHome}
                 title="Kembali ke Beranda"
-                className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-[#FDF6E3]"
+                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -1347,7 +1584,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 type="button"
                 onClick={onLogout}
                 title="Keluar Sesi"
-                className="p-2 rounded-lg bg-white/10 hover:bg-red-500/80 text-[#FDF6E3]"
+                className="p-1.5 rounded-lg text-[#64748B] hover:text-red-600 hover:bg-red-50"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -1359,26 +1596,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* Main Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Workspace Header */}
-        <header className="no-print sticky top-0 z-30 bg-[#FFFDF7]/95 backdrop-blur-sm border-b border-[#E5DEC9] px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <header className="no-print sticky top-0 z-30 bg-[#F4F8FC]/95 backdrop-blur-sm border-b border-[#E2E8F0] px-4 sm:px-7 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(true)}
               aria-label="Buka menu navigasi admin"
-              className="lg:hidden p-2 rounded-xl border border-[#D8CEB4] bg-white"
+              className="lg:hidden p-2 rounded-xl border border-[#E2E8F0] bg-white text-[#0F172A] shrink-0"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div>
-              <div className="text-xs font-medium text-[#40594D]">{todayFormatted}</div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1B4332]">
-                Halo, {session.fullName.split(' ')[0]} ·{' '}
-                {navItems.find((n) => n.id === activeTab)?.label}
-              </h1>
+
+            <form onSubmit={handleGlobalSearchSubmit} className="relative w-full max-w-sm">
+              <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={headerSearch}
+                onChange={(e) => setHeaderSearch(e.target.value)}
+                placeholder="Cari siswa (NIS / nama) lalu Enter..."
+                className="w-full pl-10 pr-4 py-2 rounded-full bg-white border border-[#E2E8F0] text-xs sm:text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#2563EB]"
+              />
+            </form>
+
+            <div className="hidden xl:block text-xs font-medium text-[#64748B] whitespace-nowrap">
+              {todayFormatted} ·{' '}
+              <span
+                className={`font-bold ${
+                  schedulePreview.allowed ? 'text-[#15803D]' : 'text-[#DC2626]'
+                }`}
+              >
+                {schedulePreview.allowed ? 'Gerbang Terbuka' : 'Gerbang Terkunci'}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1386,7 +1638,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 resetStuForm();
                 setTimeout(scrollToEditor, 80);
               }}
-              className="px-4 py-2 rounded-xl bg-[#1B4332] hover:bg-[#143325] text-[#FDF6E3] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-4 py-2 rounded-full bg-white hover:bg-[#EFF6FF] border border-[#CBD5E1] text-[#1D4ED8] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <Plus className="w-4 h-4" /> Tambah Siswa
             </button>
@@ -1397,276 +1649,466 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 resetQForm();
                 setTimeout(scrollToEditor, 80);
               }}
-              className="px-4 py-2 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1B4332] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-4 py-2 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shadow-xs transition-colors"
             >
               <Plus className="w-4 h-4" /> Tambah Soal
             </button>
           </div>
         </header>
 
-        <main ref={topFormRef} className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
-          {/* TAB 0: RINGKASAN OVERVIEW */}
+        <main ref={topFormRef} className="flex-1 p-4 sm:p-7 max-w-[1400px] w-full mx-auto space-y-6">
+          {/* TAB 0: BERANDA RINGKASAN (LINGORA STYLE FOR ADMIN & GURU) */}
           {activeTab === 'ringkasan' && (
-            <div className="space-y-6">
-              {/* Top Quick Action / Approval-style Summary */}
-              <section className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-5 sm:p-6 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-display text-lg font-bold">
-                      Pusat Kendali Cepat Data & Ujian
-                    </h2>
-                    <p className="text-xs text-[#40594D]">
-                      Klik salah satu data di bawah untuk langsung memilih, mengedit, atau menghapus.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('siswa')}
-                    className="text-xs font-semibold text-[#1B4332] underline"
-                  >
-                    Lihat semua peserta →
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  {students.slice(0, 3).map((s) => (
-                    <div
-                      key={s.id}
-                      className="p-4 rounded-xl bg-[#FDF6E3] border border-[#E5DEC9] flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-bold text-sm truncate">{s.name}</div>
-                        <div className="text-xs text-[#40594D] font-mono">
-                          {s.nis} · {s.className || s.grade}
-                        </div>
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+              {/* Center Main Column */}
+              <div className="xl:col-span-8 space-y-6">
+                {/* 1. Sky-Blue Welcome Hero Banner */}
+                <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#DBEAFE] via-[#E0F2FE] to-[#BAE6FD] border border-[#BFDBFE] p-6 sm:p-8">
+                  <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div className="max-w-md space-y-4">
+                      <div className="text-xs font-semibold text-[#1E40AF]">
+                        {isSuperAdmin
+                          ? `Super Admin · ${accounts.length} Akun Guru · ${students.length} Peserta`
+                          : `Guru Pengampu · ${activePackagesCount} Paket Aktif · ${totalQuestionsCount} Butir HOTS`}
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#0F172A] leading-tight text-balance">
+                        Selamat datang,{' '}
+                        <span className="text-[#2563EB]">{firstName}!</span>
+                      </h1>
+                      <p className="text-sm text-[#334155] leading-relaxed">
+                        {isSuperAdmin
+                          ? 'Kendalikan tampilan portal, akun guru pengampu, jadwal ujian, database siswa, dan bank soal terpadu.'
+                          : 'Siapkan modul materi & kisi-kisi, susun soal HOTS analitis, dan pantau ketuntasan nilai KKM 75 siswa.'}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
                         <button
                           type="button"
-                          onClick={() => {
-                            setActiveTab('siswa');
-                            setTimeout(() => loadStudentForEdit(s), 60);
-                          }}
-                          title="Pilih & Edit Siswa"
-                          className="p-2 rounded-lg bg-white border border-[#D8CEB4] hover:border-[#1B4332] text-[#1B4332]"
+                          onClick={() => setActiveTab(isSuperAdmin ? 'akun' : 'paket')}
+                          className="px-6 py-3 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm inline-flex items-center gap-2 shadow-sm transition-colors whitespace-nowrap"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          {isSuperAdmin ? 'Kelola Akun & Sistem' : 'Kelola Bank Soal'}
+                          <ArrowRight className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            askConfirm({
-                              title: 'Hapus Siswa?',
-                              message: `Hapus ${s.name} dari database peserta?`,
-                              danger: true,
-                              onConfirm: () => {
-                                onSaveStudents(students.filter((x) => x.id !== s.id));
-                                notify('info', 'Siswa dihapus.');
-                              },
-                            })
-                          }
-                          title="Hapus Siswa"
-                          className="p-2 rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-700"
+                          onClick={() => setActiveTab('waktu')}
+                          className="px-4 py-3 rounded-full bg-white/85 hover:bg-white text-[#1E3A8A] font-semibold text-xs border border-white transition-colors whitespace-nowrap"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              {/* Main 2-column Bento Grid */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* Left 8 cols: KPI Feature Cards + Progress Bars */}
-                <div className="lg:col-span-8 space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="bg-[#1B4332] text-[#FDF6E3] rounded-2xl p-6 space-y-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#FDE68A]">
-                          Peserta Aktif
-                        </span>
-                        <Users className="w-5 h-5 text-[#F59E0B]" />
-                      </div>
-                      <div className="font-display text-4xl font-bold tabular-nums">
-                        {activeStudentsCount}{' '}
-                        <span className="text-sm font-sans font-normal text-[#FDF6E3]/75">
-                          / {students.length} Terdaftar
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('siswa')}
-                          className="px-3.5 py-2 rounded-xl bg-[#FDF6E3] text-[#1B4332] text-xs font-bold"
-                        >
-                          Kelola & Edit Siswa
+                          Atur Tampilan & Jadwal
                         </button>
                       </div>
                     </div>
 
-                    <div className="bg-[#2D6A4F] text-[#FDF6E3] rounded-2xl p-6 space-y-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#FDE68A]">
-                          Bank Soal HOTS
+                    <div className="flex flex-col items-end gap-3 shrink-0">
+                      <div className="px-3.5 py-2 rounded-full bg-white/95 border border-[#DBEAFE] shadow-xs text-xs font-bold text-[#0F172A] inline-flex items-center gap-2 whitespace-nowrap">
+                        <span className="text-[#2563EB]">
+                          {isSuperAdmin ? 'Super Admin' : 'Guru Pengampu'}
                         </span>
-                        <FileSpreadsheet className="w-5 h-5 text-[#F59E0B]" />
+                        <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{formatClockHHMMSS(nowClock)}</span>
                       </div>
-                      <div className="font-display text-4xl font-bold tabular-nums">
-                        {totalQuestionsCount}{' '}
-                        <span className="text-sm font-sans font-normal text-[#FDF6E3]/75">
-                          Butir ({packages.filter((p) => p.active).length} Paket Aktif)
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setActiveTab('paket')}
-                          className="px-3.5 py-2 rounded-xl bg-[#F59E0B] text-[#1B4332] text-xs font-bold"
-                        >
-                          Edit Paket & Soal
-                        </button>
-                      </div>
-                    </div>
-                  </div>
 
-                  {/* Progress / Ketuntasan & Uji Game */}
-                  <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-display text-lg font-bold">
-                        Progres Ketuntasan & Kesiapan Arena
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('rekap')}
-                        className="text-xs font-semibold underline text-[#1B4332]"
-                      >
-                        Kelola Rekap →
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="p-4 rounded-xl bg-[#FDF6E3] border border-[#E5DEC9] space-y-2">
-                        <div className="flex justify-between text-xs font-semibold">
-                          <span>Tingkat Ketuntasan (KKM 75)</span>
-                          <span className="font-mono tabular-nums">{tuntasRate}%</span>
-                        </div>
-                        <div className="h-2.5 rounded-full bg-[#E5DEC9] overflow-hidden">
-                          <div
-                            className="h-full bg-[#1B4332] rounded-full"
-                            style={{ width: `${tuntasRate}%` }}
+                      <div className="w-full md:w-64 h-40 sm:h-44 rounded-2xl overflow-hidden border-2 border-white/80 shadow-sm bg-[#93C5FD]/40">
+                        {!heroImgFailed ? (
+                          <img
+                            src={featuredIslandImg}
+                            alt="Ilustrasi pusat pembelajaran dan evaluasi NusaQuest"
+                            referrerPolicy="no-referrer"
+                            onError={() => setHeroImgFailed(true)}
+                            className="w-full h-full object-cover object-center"
                           />
-                        </div>
-                        <div className="text-[11px] text-[#40594D]">
-                          {tuntasCount} tuntas dari {results.length} riwayat ujian
-                        </div>
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] text-white p-4 text-center">
+                            <Compass className="w-8 h-8 mb-1" />
+                            <div className="font-display font-bold text-sm">
+                              {branding.brandName}
+                            </div>
+                          </div>
+                        )}
                       </div>
+                    </div>
+                  </div>
+                </section>
 
-                      <div className="p-4 rounded-xl bg-[#FDF6E3] border border-[#E5DEC9] space-y-2">
-                        <div className="flex justify-between text-xs font-semibold">
-                          <span>Materi & Kartu Ringkasan</span>
-                          <span className="font-mono tabular-nums">
-                            {materials.length + glossary.length} Item
+                {/* 2. Featured Operational Highlight Card (Continue Learning equivalent) */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-lg font-bold text-[#0F172A]">
+                      Ringkasan Kesiapan Ujian
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('rekap')}
+                      className="text-xs font-bold text-[#2563EB] hover:underline whitespace-nowrap"
+                    >
+                      Lihat Semua Rekap
+                    </button>
+                  </div>
+
+                  <div className="bg-[#EFF6FF]/90 border border-[#DBEAFE] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0 flex-1">
+                      <img
+                        src={librarySosioXImg}
+                        alt="Bank Soal dan Ketuntasan"
+                        referrerPolicy="no-referrer"
+                        className="w-24 h-16 rounded-xl object-cover shrink-0 border border-white shadow-xs"
+                      />
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="font-display font-bold text-base text-[#0F172A] truncate">
+                          {totalQuestionsCount} Butir Soal HOTS · {activePackagesCount} Paket Aktif
+                        </div>
+                        <div className="text-xs text-[#475569] tabular-nums">
+                          {tuntasCount} tuntas dari {results.length} riwayat ujian (Target KKM 75)
+                        </div>
+                        <div className="flex items-center gap-3 pt-0.5">
+                          <div className="flex-1 max-w-xs h-2 rounded-full bg-white overflow-hidden border border-[#DBEAFE]">
+                            <div
+                              className="h-full bg-[#2563EB] rounded-full transition-all"
+                              style={{ width: `${tuntasRate}%` }}
+                            />
+                          </div>
+                          <span className="text-xs font-bold text-[#1E40AF] font-mono tabular-nums">
+                            {tuntasRate}%
                           </span>
                         </div>
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('materi')}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-[#D8CEB4] text-[11px] font-semibold"
-                          >
-                            Edit Materi ({materials.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('materi')}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-[#D8CEB4] text-[11px] font-semibold"
-                          >
-                            Edit Ringkasan ({glossary.length})
-                          </button>
-                        </div>
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('paket')}
+                      className="px-5 py-2.5 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors whitespace-nowrap"
+                    >
+                      Buka Bank Soal <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </section>
+
+                {/* 3. Pastel 4-Tile Quick Modules (Build Your Skills equivalent) */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display text-lg font-bold text-[#0F172A]">
+                      {isSuperAdmin ? 'Modul Kendali Sistem' : 'Modul Kerja Guru'}
+                    </h2>
+                    <span className="text-xs text-[#64748B]">
+                      Klik kartu untuk membuka panel pengelolaan
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    {quickFeatureTiles.map((tile) => {
+                      const Icon = tile.icon;
+                      return (
+                        <button
+                          key={tile.id}
+                          type="button"
+                          onClick={() => setActiveTab(tile.id)}
+                          className={`text-left p-4 rounded-2xl border ${tile.cardBg} ${tile.border} hover:shadow-sm transition-all flex flex-col justify-between gap-3`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div
+                              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tile.iconBg} ${tile.iconText}`}
+                            >
+                              <Icon className="w-5 h-5" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-sm text-[#0F172A] truncate">
+                                {tile.title}
+                              </div>
+                              <div className="text-[11px] text-[#475569] mt-0.5 truncate">
+                                {tile.subtitle}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between pt-1 border-t border-black/5 text-xs font-bold text-[#0F172A]">
+                            <span>Kelola</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                {/* 4. Quick Student Control Strip */}
+                <section className="bg-white border border-[#E2E8F0] rounded-2xl p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display text-base font-bold text-[#0F172A]">
+                        Akses Cepat Data Peserta
+                      </h2>
+                      <p className="text-xs text-[#64748B]">
+                        Edit profil siswa atau hapus peserta langsung dari ringkasan.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('siswa')}
+                      className="text-xs font-bold text-[#2563EB] hover:underline whitespace-nowrap"
+                    >
+                      Lihat semua ({students.length}) →
+                    </button>
+                  </div>
+
+                  {students.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-[#64748B] bg-[#F8FAFC] rounded-xl border border-dashed border-[#CBD5E1]">
+                      Belum ada data peserta. Klik Tambah Siswa untuk memulai.
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {students.slice(0, 3).map((s) => (
+                        <div
+                          key={s.id}
+                          className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-2.5"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <StudentAvatar
+                              name={s.name}
+                              foto={s.foto}
+                              className="w-9 h-9 rounded-full border border-[#DBEAFE] shrink-0"
+                              textClassName="text-xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-bold text-xs text-[#0F172A] truncate">
+                                {s.name}
+                              </div>
+                              <div className="text-[11px] text-[#64748B] font-mono truncate">
+                                {s.nis} · {s.className || s.grade}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveTab('siswa');
+                                setTimeout(() => loadStudentForEdit(s), 60);
+                              }}
+                              title="Pilih & Edit Siswa"
+                              className="p-1.5 rounded-lg bg-white border border-[#E2E8F0] hover:border-[#2563EB] text-[#1D4ED8]"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                askConfirm({
+                                  title: 'Hapus Siswa?',
+                                  message: `Hapus ${s.name} dari database peserta?`,
+                                  danger: true,
+                                  onConfirm: () => {
+                                    onSaveStudents(students.filter((x) => x.id !== s.id));
+                                    notify('info', 'Siswa dihapus.');
+                                  },
+                                })
+                              }
+                              title="Hapus Siswa"
+                              className="p-1.5 rounded-lg bg-white border border-red-200 hover:bg-red-50 text-red-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+
+              {/* Right Summary Rail (4 cols on XL) */}
+              <aside className="xl:col-span-4 space-y-5">
+                {/* 1. Ketuntasan KKM Ring */}
+                <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display font-bold text-base text-[#0F172A]">
+                      Ketuntasan KKM 75
+                    </h2>
+                    <span className="text-xs font-bold text-[#0284C7] tabular-nums">
+                      {tuntasCount}/{results.length} Lulus
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    <div className="relative w-24 h-24 shrink-0">
+                      <svg viewBox="0 0 96 96" className="w-24 h-24 -rotate-90">
+                        <circle
+                          cx="48"
+                          cy="48"
+                          r={ringRadius}
+                          fill="none"
+                          stroke="#E2E8F0"
+                          strokeWidth="8"
+                        />
+                        <circle
+                          cx="48"
+                          cy="48"
+                          r={ringRadius}
+                          fill="none"
+                          stroke="#2563EB"
+                          strokeWidth="8"
+                          strokeLinecap="round"
+                          strokeDasharray={ringCircumference}
+                          strokeDashoffset={ringStrokeOffset}
+                        />
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span className="font-display font-bold text-lg text-[#0F172A] tabular-nums leading-none">
+                          {tuntasRate}%
+                        </span>
+                        <span className="text-[10px] font-semibold text-[#64748B] mt-0.5">
+                          Tuntas
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1 min-w-0">
+                      <div className="font-bold text-sm text-[#0F172A]">
+                        {results.length === 0
+                          ? 'Menunggu Peserta'
+                          : tuntasRate >= 75
+                          ? 'Capaian Kelas Baik'
+                          : 'Perlu Pengayaan'}
+                      </div>
+                      <p className="text-xs text-[#64748B] leading-relaxed">
+                        {activeStudentsCount} siswa aktif · {materials.length} modul ·{' '}
+                        {glossary.length} ringkasan.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 pt-2 border-t border-[#F1F5F9] text-center">
+                    {[
+                      { label: 'Jadwal', ok: schedulePreview.allowed },
+                      { label: 'Paket', ok: activePackagesCount > 0 },
+                      { label: 'Materi', ok: materials.length > 0 },
+                      { label: 'Peserta', ok: activeStudentsCount > 0 },
+                    ].map((chk) => (
+                      <div key={chk.label} className="space-y-1">
+                        <div
+                          className={`w-7 h-7 rounded-full mx-auto flex items-center justify-center ${
+                            chk.ok
+                              ? 'bg-[#DCFCE7] text-[#15803D]'
+                              : 'bg-[#F1F5F9] text-[#94A3B8]'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                        </div>
+                        <div className="text-[11px] font-medium text-[#475569]">
+                          {chk.label}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
-                {/* Right 4 cols: Aktivitas & Uji Cepat Game */}
-                <div className="lg:col-span-4 bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 flex flex-col justify-between gap-4">
-                  <div className="space-y-4">
-                    <h3 className="font-display text-lg font-bold">Aktivitas Ujian Terbaru</h3>
-                    {results.length === 0 ? (
-                      <p className="text-xs text-[#40594D]">Belum ada aktivitas ujian tercatat.</p>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {results.slice(0, 4).map((r) => (
-                          <div
-                            key={r.id}
-                            className="p-3 rounded-xl bg-[#FDF6E3] border border-[#E5DEC9] flex items-center justify-between gap-2"
-                          >
+                {/* 2. Peringkat & Nilai Terbaru */}
+                <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 space-y-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="font-display font-bold text-base text-[#0F172A]">
+                      Nilai Tertinggi Siswa
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('rekap')}
+                      className="text-xs font-bold text-[#2563EB] hover:underline"
+                    >
+                      Rekap →
+                    </button>
+                  </div>
+
+                  {topResultsBoard.length === 0 ? (
+                    <div className="py-5 text-center text-xs text-[#64748B] bg-[#F8FAFC] rounded-xl border border-dashed border-[#CBD5E1] px-3">
+                      Belum ada aktivitas ujian tercatat.
+                    </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {topResultsBoard.map((r, idx) => (
+                        <div
+                          key={r.id}
+                          className="px-3 py-2 rounded-xl bg-[#F8FAFC] flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                              className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 tabular-nums ${
+                                idx === 0
+                                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                                  : idx === 1
+                                  ? 'bg-[#DBEAFE] text-[#1D4ED8]'
+                                  : 'bg-white text-[#64748B] border border-[#E2E8F0]'
+                              }`}
+                            >
+                              {idx + 1}
+                            </span>
                             <div className="min-w-0">
-                              <div className="font-semibold text-xs truncate">
+                              <div className="font-bold text-xs text-[#0F172A] truncate">
                                 {r.studentName}
                               </div>
-                              <div className="text-[11px] text-[#40594D]">
+                              <div className="text-[11px] text-[#64748B] tabular-nums">
                                 {r.packageCode} · {r.status}
                               </div>
                             </div>
-                            <span className="font-mono font-bold text-sm tabular-nums text-[#1B4332]">
-                              {r.score}
-                            </span>
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                          <span className="font-mono font-bold text-sm tabular-nums text-[#1D4ED8]">
+                            {r.score}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
-                  <div className="pt-4 border-t border-[#E5DEC9] space-y-2">
-                    <div className="text-xs font-bold flex items-center gap-1.5">
-                      <Gamepad2 className="w-4 h-4 text-[#D97706]" />
+                {/* 3. Uji Arena Permainan (Soft Sky Blue Card) */}
+                <div className="bg-gradient-to-br from-[#E0F2FE] to-[#DBEAFE] border border-[#BFDBFE] rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-display font-bold text-sm text-[#0F172A] flex items-center gap-1.5">
+                      <Gamepad2 className="w-4 h-4 text-[#2563EB]" />
                       Uji Arena Permainan
                     </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onTestGame('platformer')}
-                        className="py-2 px-2 rounded-lg bg-[#FDF6E3] hover:bg-[#F59E0B]/25 border border-[#D8CEB4] text-[11px] font-semibold"
-                      >
-                        Platformer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onTestGame('slingshot')}
-                        className="py-2 px-2 rounded-lg bg-[#FDF6E3] hover:bg-[#F59E0B]/25 border border-[#D8CEB4] text-[11px] font-semibold"
-                      >
-                        Ketapel
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onTestGame('defense')}
-                        className="py-2 px-2 rounded-lg bg-[#FDF6E3] hover:bg-[#F59E0B]/25 border border-[#D8CEB4] text-[11px] font-semibold"
-                      >
-                        Benteng
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onTestGame('direct')}
-                        className="py-2 px-2 rounded-lg bg-[#F0FDF4] hover:bg-[#D1FAE5] border border-[#86EFAC] text-[#14532D] text-[11px] font-semibold"
-                      >
-                        Tanpa Game
-                      </button>
-                    </div>
+                    <span className="text-[11px] font-bold text-[#1E40AF] font-mono tabular-nums">
+                      {draftSettings.durationMinutes}m
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onTestGame('platformer')}
+                      className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#BFDBFE] text-[#0F172A] text-xs font-semibold transition-colors"
+                    >
+                      Platformer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTestGame('slingshot')}
+                      className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#BFDBFE] text-[#0F172A] text-xs font-semibold transition-colors"
+                    >
+                      Ketapel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTestGame('defense')}
+                      className="py-2 px-2.5 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#BFDBFE] text-[#0F172A] text-xs font-semibold transition-colors"
+                    >
+                      Benteng
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTestGame('direct')}
+                      className="py-2 px-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold transition-colors"
+                    >
+                      Tanpa Game
+                    </button>
                   </div>
                 </div>
-              </div>
+              </aside>
             </div>
           )}
 
           {/* TAB 1: PENGATURAN WAKTU & MODE GAME */}
           {activeTab === 'waktu' && (
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-6">
+              <div className="lg:col-span-2 bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-6">
                 <h2 className="font-display text-xl font-bold">
-                  Pengaturan Waktu & Kebijakan Mode Game
+                  Pengaturan Tampilan Depan, Waktu & Mode Game
                 </h2>
 
                 <div className="space-y-3">
@@ -1685,7 +2127,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           durationMinutes: Number(e.target.value),
                         }))
                       }
-                      className="w-28 px-3.5 py-2 rounded-xl bg-white border border-[#D8CEB4] font-mono text-sm font-bold"
+                      className="w-28 px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] font-mono text-sm font-bold"
                     />
                     {[15, 30, 45, 60, 90].map((m) => (
                       <button
@@ -1696,8 +2138,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         }
                         className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
                           draftSettings.durationMinutes === m
-                            ? 'bg-[#1B4332] text-[#FDF6E3] border-[#1B4332]'
-                            : 'bg-white border-[#D8CEB4] hover:bg-[#FDF6E3]'
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                            : 'bg-white border-[#CBD5E1] hover:bg-[#EFF6FF]'
                         }`}
                       >
                         {m}m
@@ -1706,7 +2148,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#E5DEC9] space-y-4">
+                <div className="pt-4 border-t border-[#E2E8F0] space-y-4">
                   <label className="flex items-center gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -1714,7 +2156,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onChange={(e) =>
                         setDraftSettings((s) => ({ ...s, scheduleEnabled: e.target.checked }))
                       }
-                      className="w-4 h-4 accent-[#1B4332]"
+                      className="w-4 h-4 accent-[#2563EB]"
                     />
                     <span className="text-sm font-semibold">Aktifkan Batas Jam Akses Gerbang</span>
                   </label>
@@ -1729,7 +2171,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onChange={(e) =>
                             setDraftSettings((s) => ({ ...s, startTime: e.target.value }))
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] font-mono text-sm"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] font-mono text-sm"
                         />
                       </div>
                       <div>
@@ -1740,7 +2182,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onChange={(e) =>
                             setDraftSettings((s) => ({ ...s, endTime: e.target.value }))
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] font-mono text-sm"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] font-mono text-sm"
                         />
                       </div>
                       <label className="sm:col-span-2 flex items-center gap-2.5 cursor-pointer">
@@ -1750,9 +2192,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onChange={(e) =>
                             setDraftSettings((s) => ({ ...s, hardCutoff: e.target.checked }))
                           }
-                          className="w-4 h-4 accent-[#1B4332]"
+                          className="w-4 h-4 accent-[#2563EB]"
                         />
-                        <span className="text-xs font-medium text-[#40594D]">
+                        <span className="text-xs font-medium text-[#475569]">
                           Hard Cutoff Otomatis (kumpulkan ujian seketika saat melewati Jam Akhir)
                         </span>
                       </label>
@@ -1760,7 +2202,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )}
                 </div>
 
-                <div className="pt-4 border-t border-[#E5DEC9] space-y-3">
+                <div className="pt-4 border-t border-[#E2E8F0] space-y-3">
                   <div className="text-sm font-semibold">Kebijakan Pemilihan Game Siswa</div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
@@ -1768,8 +2210,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onClick={() => setDraftSettings((s) => ({ ...s, gamePolicy: 'free' }))}
                       className={`p-4 rounded-xl border text-left transition-colors ${
                         draftSettings.gamePolicy === 'free'
-                          ? 'bg-[#1B4332] text-[#FDF6E3] border-[#1B4332]'
-                          : 'bg-white border-[#D8CEB4]'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-white border-[#CBD5E1]'
                       }`}
                     >
                       <div className="font-bold text-sm">Bebas Pilih Semua Game</div>
@@ -1784,8 +2226,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }
                       className={`p-4 rounded-xl border text-left transition-colors ${
                         draftSettings.gamePolicy === 'locked_by_grade'
-                          ? 'bg-[#1B4332] text-[#FDF6E3] border-[#1B4332]'
-                          : 'bg-white border-[#D8CEB4]'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-white border-[#CBD5E1]'
                       }`}
                     >
                       <div className="font-bold text-sm">Kunci Sesuai Jenjang Kelas</div>
@@ -1796,20 +2238,199 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
+                {/* Identitas Portal & Tampilan Depan */}
+                <div className="pt-6 border-t border-[#E2E8F0] space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-lg font-bold text-[#0F172A]">
+                        Identitas Portal &amp; Tampilan Depan
+                      </h3>
+                      <p className="text-xs text-[#475569]">
+                        Ubah logo, nama portal/sekolah, dan teks judul utama pada halaman depan.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleResetBranding}
+                      className="px-3 py-1.5 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#EFF6FF] text-xs font-semibold text-[#0F172A]"
+                    >
+                      Reset ke Bawaan
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Nama Brand / Portal / Sekolah
+                      </label>
+                      <input
+                        type="text"
+                        value={draftSettings.brandName ?? DEFAULT_PORTAL_BRANDING.brandName}
+                        onChange={(e) =>
+                          setDraftSettings((s) => ({ ...s, brandName: e.target.value }))
+                        }
+                        placeholder="NusaQuest"
+                        className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-semibold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Logo Portal (URL / Google Drive atau Unggah Gambar)
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={draftSettings.brandLogoUrl ?? ''}
+                          onChange={(e) =>
+                            setDraftSettings((s) => ({ ...s, brandLogoUrl: e.target.value }))
+                          }
+                          placeholder="Kosongkan untuk logo bawaan, atau tempel URL"
+                          className="flex-1 min-w-[160px] px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
+                        />
+                        <label className="px-3 py-2 rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-[#CBD5E1] text-xs font-semibold cursor-pointer whitespace-nowrap">
+                          Unggah Logo
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleBrandLogoUpload}
+                            className="hidden"
+                          />
+                        </label>
+                        {draftSettings.brandLogoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setDraftSettings((s) => ({ ...s, brandLogoUrl: '' }))}
+                            className="px-2.5 py-2 rounded-xl border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold"
+                          >
+                            Hapus Logo
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Teks Kicker Atas (Keterangan Jenjang / Mapel)
+                      </label>
+                      <input
+                        type="text"
+                        value={draftSettings.heroKicker ?? DEFAULT_PORTAL_BRANDING.heroKicker}
+                        onChange={(e) =>
+                          setDraftSettings((s) => ({ ...s, heroKicker: e.target.value }))
+                        }
+                        placeholder={DEFAULT_PORTAL_BRANDING.heroKicker}
+                        className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Judul Utama Baris 1 (Biru)
+                      </label>
+                      <input
+                        type="text"
+                        value={
+                          draftSettings.heroTitleLine1 ?? DEFAULT_PORTAL_BRANDING.heroTitleLine1
+                        }
+                        onChange={(e) =>
+                          setDraftSettings((s) => ({ ...s, heroTitleLine1: e.target.value }))
+                        }
+                        placeholder={DEFAULT_PORTAL_BRANDING.heroTitleLine1}
+                        className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-bold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Judul Utama Baris 2 (Hijau Teal)
+                      </label>
+                      <input
+                        type="text"
+                        value={
+                          draftSettings.heroTitleLine2 ?? DEFAULT_PORTAL_BRANDING.heroTitleLine2
+                        }
+                        onChange={(e) =>
+                          setDraftSettings((s) => ({ ...s, heroTitleLine2: e.target.value }))
+                        }
+                        placeholder={DEFAULT_PORTAL_BRANDING.heroTitleLine2}
+                        className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-bold"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold mb-1.5">
+                        Subjudul / Deskripsi Halaman Depan
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={draftSettings.heroSubtitle ?? DEFAULT_PORTAL_BRANDING.heroSubtitle}
+                        onChange={(e) =>
+                          setDraftSettings((s) => ({ ...s, heroSubtitle: e.target.value }))
+                        }
+                        placeholder={DEFAULT_PORTAL_BRANDING.heroSubtitle}
+                        className="w-full px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Live Mini Preview */}
+                  <div className="rounded-xl border border-[#CBECE9] bg-gradient-to-b from-[#E0F2FE] to-[#EFFAFC] p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2 border-b border-[#CBECE9] pb-2.5">
+                      <div className="flex items-center gap-2">
+                        {resolvePortalBranding(draftSettings).brandLogoUrl ? (
+                          <img
+                            src={resolvePortalBranding(draftSettings).brandLogoUrl}
+                            alt="Pratinjau logo"
+                            referrerPolicy="no-referrer"
+                            className="w-7 h-7 rounded-lg object-contain bg-white p-0.5"
+                          />
+                        ) : (
+                          <span className="w-7 h-7 rounded-lg bg-[#0D9488] text-white flex items-center justify-center text-xs font-bold">
+                            NQ
+                          </span>
+                        )}
+                        <span className="font-display font-bold text-sm text-[#1D4ED8]">
+                          {resolvePortalBranding(draftSettings).brandName}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-[#0F766E]">
+                        Pratinjau Langsung
+                      </span>
+                    </div>
+                    <div className="text-center space-y-1 py-1">
+                      <div className="text-[11px] font-semibold text-[#0F766E]">
+                        {resolvePortalBranding(draftSettings).heroKicker}
+                      </div>
+                      <div className="font-display font-bold text-xl leading-tight">
+                        <span className="block text-[#1D4ED8]">
+                          {resolvePortalBranding(draftSettings).heroTitleLine1}
+                        </span>
+                        <span className="block text-[#0F766E]">
+                          {resolvePortalBranding(draftSettings).heroTitleLine2}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#134E4A] max-w-md mx-auto">
+                        {resolvePortalBranding(draftSettings).heroSubtitle}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="pt-2">
                   <button
                     type="button"
                     onClick={handleSaveSettings}
-                    className="px-6 py-2.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1B4332] font-bold text-sm"
+                    className="px-6 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-sm"
                   >
-                    Simpan Pengaturan Ujian
+                    Simpan Pengaturan Portal &amp; Ujian
                   </button>
                 </div>
               </div>
 
               <div className="space-y-6">
-                <div className="bg-[#1B4332] text-[#FDF6E3] rounded-2xl p-6 space-y-4">
-                  <div className="text-xs text-[#FDE68A] font-semibold">
+                <div className="bg-gradient-to-br from-[#1D4ED8] to-[#0284C7] text-white rounded-2xl p-6 space-y-4">
+                  <div className="text-xs text-[#DBEAFE] font-semibold">
                     Pratinjau Status Waktu Sistem
                   </div>
                   <div className="font-mono text-3xl font-bold tabular-nums">
@@ -1836,7 +2457,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-3">
+                <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-3">
                   <div className="flex items-center gap-2 font-bold text-sm">
                     <Gamepad2 className="w-4 h-4 text-[#D97706]" />
                     Uji Langsung Arena Permainan
@@ -1845,21 +2466,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={() => onTestGame('platformer')}
-                      className="w-full py-2 px-3 rounded-xl bg-[#FDF6E3] hover:bg-[#F59E0B]/20 border border-[#D8CEB4] text-xs font-semibold text-left"
+                      className="w-full py-2 px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-[#CBD5E1] text-xs font-semibold text-left"
                     >
                       Uji Mode 1 — Ekspedisi Rimba (Platformer)
                     </button>
                     <button
                       type="button"
                       onClick={() => onTestGame('slingshot')}
-                      className="w-full py-2 px-3 rounded-xl bg-[#FDF6E3] hover:bg-[#F59E0B]/20 border border-[#D8CEB4] text-xs font-semibold text-left"
+                      className="w-full py-2 px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-[#CBD5E1] text-xs font-semibold text-left"
                     >
                       Uji Mode 2 — Ketapel Prasasti (Slingshot)
                     </button>
                     <button
                       type="button"
                       onClick={() => onTestGame('defense')}
-                      className="w-full py-2 px-3 rounded-xl bg-[#FDF6E3] hover:bg-[#F59E0B]/20 border border-[#D8CEB4] text-xs font-semibold text-left"
+                      className="w-full py-2 px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#EFF6FF] border border-[#CBD5E1] text-xs font-semibold text-left"
                     >
                       Uji Mode 3 — Benteng Cendekia (Lane Defense)
                     </button>
@@ -1879,13 +2500,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* TAB 2: DATABASE SISWA (PILIH · EDIT · HAPUS) */}
           {activeTab === 'siswa' && (
             <section className="space-y-6">
-              <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-5">
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="font-display text-xl font-bold">
                       {editingStudentId ? 'Edit Data Lengkap Siswa' : 'Input Data Siswa Baru'}
                     </h2>
-                    <p className="text-xs text-[#40594D] mt-0.5">
+                    <p className="text-xs text-[#475569] mt-0.5">
                       Klik baris siswa di tabel atau tombol Edit untuk menyunting data yang ada.
                     </p>
                   </div>
@@ -1893,18 +2514,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadStudentTemplate}
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] hover:bg-[#FDF6E3] text-xs font-semibold inline-flex items-center gap-1.5"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#EFF6FF] text-xs font-semibold inline-flex items-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" /> Template Excel
                     </button>
                     <button
                       type="button"
                       onClick={handleExportStudentsExcel}
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] hover:bg-[#FDF6E3] text-xs font-semibold inline-flex items-center gap-1.5"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#EFF6FF] text-xs font-semibold inline-flex items-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" /> Ekspor Excel
                     </button>
-                    <label className="px-3 py-2 rounded-xl bg-[#1B4332] hover:bg-[#143325] text-[#FDF6E3] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                    <label className="px-3 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
                       <Upload className="w-3.5 h-3.5" /> Impor Excel/CSV
                       <input
                         type="file"
@@ -1919,27 +2540,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <form onSubmit={handleSaveStudent} className="space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">NIS *</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">NIS *</label>
                       <input
                         type="text"
                         placeholder="Contoh: 240101"
                         value={stuForm.nis}
                         onChange={(e) => setStuForm((f) => ({ ...f, nis: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">NISN *</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">NISN *</label>
                       <input
                         type="text"
                         placeholder="Contoh: 0081001001"
                         value={stuForm.nisn}
                         onChange={(e) => setStuForm((f) => ({ ...f, nisn: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         Nama Lengkap *
                       </label>
                       <input
@@ -1947,12 +2568,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         placeholder="Nama lengkap sesuai ijazah"
                         value={stuForm.name}
                         onChange={(e) => setStuForm((f) => ({ ...f, name: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         Kelas (Jenjang & Rombel)
                       </label>
                       <input
@@ -1967,21 +2588,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             grade: parseGradeFromKelas(val),
                           }));
                         }}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">No Absen</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">No Absen</label>
                       <input
                         type="text"
                         placeholder="01"
                         value={stuForm.absentNo}
                         onChange={(e) => setStuForm((f) => ({ ...f, absentNo: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         Tempat Lahir
                       </label>
                       <input
@@ -1989,60 +2610,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         placeholder="Kota/Kabupaten"
                         value={stuForm.tempatLahir}
                         onChange={(e) => setStuForm((f) => ({ ...f, tempatLahir: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         Tanggal Lahir
                       </label>
                       <input
                         type="date"
                         value={stuForm.tanggalLahir}
                         onChange={(e) => setStuForm((f) => ({ ...f, tanggalLahir: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">Email</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">Email</label>
                       <input
                         type="email"
                         placeholder="nama@siswa.sch.id"
                         value={stuForm.email}
                         onChange={(e) => setStuForm((f) => ({ ...f, email: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">NO_HP</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">NO_HP</label>
                       <input
                         type="text"
                         placeholder="08xxxxxxxxxx"
                         value={stuForm.noHp}
                         onChange={(e) => setStuForm((f) => ({ ...f, noHp: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         JENIS_KELAMIN
                       </label>
                       <select
                         value={stuForm.jenisKelamin}
                         onChange={(e) => setStuForm((f) => ({ ...f, jenisKelamin: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       >
                         <option value="L">L (Laki-laki)</option>
                         <option value="P">P (Perempuan)</option>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">Status</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">Status</label>
                       <select
                         value={stuForm.status}
                         onChange={(e) => setStuForm((f) => ({ ...f, status: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       >
                         <option value="Aktif">Aktif</option>
                         <option value="Nonaktif">Nonaktif</option>
@@ -2050,17 +2671,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">ALAMAT</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">ALAMAT</label>
                       <input
                         type="text"
                         placeholder="Alamat lengkap tempat tinggal siswa"
                         value={stuForm.alamat}
                         onChange={(e) => setStuForm((f) => ({ ...f, alamat: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         Wali Kelas
                       </label>
                       <input
@@ -2068,22 +2689,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         placeholder="Nama Wali Kelas"
                         value={stuForm.waliKelas}
                         onChange={(e) => setStuForm((f) => ({ ...f, waliKelas: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">Guru BK</label>
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">Guru BK</label>
                       <input
                         type="text"
                         placeholder="Nama Guru BK"
                         value={stuForm.guruBk}
                         onChange={(e) => setStuForm((f) => ({ ...f, guruBk: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         Tahun Ajaran
                       </label>
                       <input
@@ -2091,18 +2712,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         placeholder="2026/2027"
                         value={stuForm.tahunAjaran}
                         onChange={(e) => setStuForm((f) => ({ ...f, tahunAjaran: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm font-mono"
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#40594D] mb-1">
+                      <label className="block text-xs font-semibold text-[#475569] mb-1">
                         Foto (URL / Google Drive atau Unggah Gambar)
                       </label>
                       <div className="flex items-center gap-2">
                         <StudentAvatar
                           name={stuForm.name || 'Siswa'}
                           foto={stuForm.foto}
-                          className="w-9 h-9 rounded-full border border-[#D8CEB4]"
+                          className="w-9 h-9 rounded-full border border-[#CBD5E1]"
                           textClassName="text-xs"
                         />
                         <input
@@ -2110,9 +2731,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           placeholder="https://... (atau link Google Drive) / unggah foto"
                           value={stuForm.foto}
                           onChange={(e) => setStuForm((f) => ({ ...f, foto: e.target.value }))}
-                          className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                          className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                         />
-                        <label className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] hover:bg-[#FDF6E3] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
+                        <label className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#EFF6FF] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
                           Pilih Foto
                           <input
                             type="file"
@@ -2126,7 +2747,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="flex items-end gap-2">
                       <button
                         type="submit"
-                        className="flex-1 px-4 py-2.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1B4332] font-bold text-xs whitespace-nowrap"
+                        className="flex-1 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs whitespace-nowrap"
                       >
                         {editingStudentId ? 'Simpan Perubahan' : 'Tambah Siswa'}
                       </button>
@@ -2134,7 +2755,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={resetStuForm}
-                          className="px-3 py-2.5 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold"
+                          className="px-3 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold"
                         >
                           Batal
                         </button>
@@ -2144,14 +2765,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </form>
               </div>
 
-              <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <h3 className="font-bold text-base">
                       Daftar Peserta Terdaftar ({filteredStudents.length})
                     </h3>
                     {selectedStudentIds.length > 0 && (
-                      <div className="flex items-center gap-1.5 bg-[#FDF6E3] border border-[#F59E0B] px-3 py-1 rounded-xl">
+                      <div className="flex items-center gap-1.5 bg-[#F8FAFC] border border-[#93C5FD] px-3 py-1 rounded-xl">
                         <span className="text-xs font-bold">
                           {selectedStudentIds.length} terpilih:
                         </span>
@@ -2185,7 +2806,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Cari NIS / NISN / Nama / Wali..."
                       value={studentSearch}
                       onChange={(e) => setStudentSearch(e.target.value)}
-                      className="px-3 py-1.5 rounded-xl bg-white border border-[#D8CEB4] text-xs w-56"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#CBD5E1] text-xs w-56"
                     />
                     <div className="flex items-center gap-1 p-1 bg-[#EAE0C3] rounded-xl">
                       {(['Semua', 'X', 'XI', 'XII'] as TargetClass[]).map((g) => (
@@ -2194,7 +2815,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           type="button"
                           onClick={() => setStudentFilter(g)}
                           className={`px-3 py-1 text-xs font-semibold rounded-lg ${
-                            studentFilter === g ? 'bg-[#1B4332] text-[#FDF6E3]' : 'text-[#1B4332]'
+                            studentFilter === g ? 'bg-[#2563EB] text-white' : 'text-[#0F172A]'
                           }`}
                         >
                           {g === 'Semua' ? 'Semua' : `Kelas ${g}`}
@@ -2207,7 +2828,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-[#E5DEC9] text-[#40594D] whitespace-nowrap">
+                      <tr className="border-b border-[#E2E8F0] text-[#475569] whitespace-nowrap">
                         <th className="py-2.5 px-2.5">
                           <input
                             type="checkbox"
@@ -2223,7 +2844,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 setSelectedStudentIds([]);
                               }
                             }}
-                            className="w-4 h-4 accent-[#1B4332]"
+                            className="w-4 h-4 accent-[#2563EB]"
                           />
                         </th>
                         <th className="py-2.5 px-2.5">Foto</th>
@@ -2250,10 +2871,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             key={s.id}
                             className={`align-top transition-colors ${
                               isEditing
-                                ? 'bg-[#FEF3C7]/70'
+                                ? 'bg-[#EFF6FF]/70'
                                 : isChecked
-                                ? 'bg-[#F5EDD6]/60'
-                                : 'hover:bg-[#FDF6E3]/60'
+                                ? 'bg-[#F1F5F9]/60'
+                                : 'hover:bg-[#F8FAFC]'
                             }`}
                           >
                             <td className="py-2.5 px-2.5">
@@ -2264,21 +2885,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 onChange={() =>
                                   toggleSelection(s.id, selectedStudentIds, setSelectedStudentIds)
                                 }
-                                className="w-4 h-4 accent-[#1B4332]"
+                                className="w-4 h-4 accent-[#2563EB]"
                               />
                             </td>
                             <td className="py-2.5 px-2.5">
                               <StudentAvatar
                                 name={s.name}
                                 foto={s.foto}
-                                className="w-8 h-8 rounded-full border border-[#D8CEB4]"
+                                className="w-8 h-8 rounded-full border border-[#CBD5E1]"
                                 textClassName="text-[11px]"
                               />
                             </td>
                             <td className="py-2.5 px-2.5 font-mono tabular-nums">{s.absentNo}</td>
                             <td className="py-2.5 px-2.5 font-mono tabular-nums whitespace-nowrap">
                               <div>{s.nis}</div>
-                              <div className="text-[11px] text-[#40594D]">{s.nisn}</div>
+                              <div className="text-[11px] text-[#475569]">{s.nisn}</div>
                             </td>
                             <td className="py-2.5 px-2.5 font-semibold min-w-[140px]">
                               <button
@@ -2295,13 +2916,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <td className="py-2.5 px-2.5">{s.jenisKelamin || '-'}</td>
                             <td className="py-2.5 px-2.5 whitespace-nowrap">
                               <div>{s.tempatLahir || '-'}</div>
-                              <div className="text-[11px] text-[#40594D] font-mono tabular-nums">
+                              <div className="text-[11px] text-[#475569] font-mono tabular-nums">
                                 {s.tanggalLahir || '-'}
                               </div>
                             </td>
                             <td className="py-2.5 px-2.5">
                               <div className="truncate max-w-[160px]">{s.email || '-'}</div>
-                              <div className="text-[11px] font-mono text-[#40594D]">
+                              <div className="text-[11px] font-mono text-[#475569]">
                                 {s.noHp || '-'}
                               </div>
                             </td>
@@ -2310,7 +2931,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </td>
                             <td className="py-2.5 px-2.5 min-w-[160px]">
                               <div>Wali: {s.waliKelas || '-'}</div>
-                              <div className="text-[11px] text-[#40594D]">
+                              <div className="text-[11px] text-[#475569]">
                                 BK: {s.guruBk || '-'}
                               </div>
                             </td>
@@ -2332,7 +2953,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() => loadStudentForEdit(s)}
-                                className="text-xs font-semibold text-[#1B4332] underline"
+                                className="text-xs font-semibold text-[#0F172A] underline"
                               >
                                 Edit
                               </button>
@@ -2368,7 +2989,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* TAB 3: MATERI, KISI-KISI & KARTU RINGKASAN (PILIH · EDIT · HAPUS) */}
           {activeTab === 'materi' && (
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-xl font-bold">
                     {editingMaterialId ? 'Edit Materi & Kisi-Kisi' : 'Tambah Materi & Kisi-Kisi'}
@@ -2377,7 +2998,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={resetMatForm}
-                      className="text-xs font-semibold text-[#40594D] underline"
+                      className="text-xs font-semibold text-[#475569] underline"
                     >
                       Batal Edit
                     </button>
@@ -2390,7 +3011,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     placeholder="Judul Materi"
                     value={matForm.title}
                     onChange={(e) => setMatForm((f) => ({ ...f, title: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <div className="grid grid-cols-2 gap-3">
                     <input
@@ -2398,14 +3019,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Mata Pelajaran / Bidang"
                       value={matForm.subject}
                       onChange={(e) => setMatForm((f) => ({ ...f, subject: e.target.value }))}
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                     />
                     <select
                       value={matForm.targetGrade}
                       onChange={(e) =>
                         setMatForm((f) => ({ ...f, targetGrade: e.target.value as TargetClass }))
                       }
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                     >
                       <option value="Semua">Target: Semua Kelas</option>
                       <option value="X">Target: Kelas X</option>
@@ -2418,38 +3039,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     placeholder="Ringkasan Materi"
                     value={matForm.summary}
                     onChange={(e) => setMatForm((f) => ({ ...f, summary: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <textarea
                     rows={2}
                     placeholder="Indikator Kisi-Kisi (pisahkan tiap poin dengan baris baru)"
                     value={matForm.kisiText}
                     onChange={(e) => setMatForm((f) => ({ ...f, kisiText: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <input
                     type="text"
                     placeholder="Subjudul Sajian Akordeon"
                     value={matForm.sectionTitle}
                     onChange={(e) => setMatForm((f) => ({ ...f, sectionTitle: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <textarea
                     rows={2}
                     placeholder="Isi Sajian Akordeon"
                     value={matForm.sectionContent}
                     onChange={(e) => setMatForm((f) => ({ ...f, sectionContent: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <input
                     type="url"
                     placeholder="Tautan Google Drive / Docs / Sheets / Slides / PDF URL (otomatis terbaca di viewer)"
                     value={matForm.externalUrl}
                     onChange={(e) => setMatForm((f) => ({ ...f, externalUrl: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold cursor-pointer">
+                    <label className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold cursor-pointer">
                       Unggah PDF/Gambar: {matForm.uploadedFileName || 'Pilih File'}
                       <input
                         type="file"
@@ -2460,14 +3081,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </label>
                     <button
                       type="submit"
-                      className="px-5 py-2.5 rounded-xl bg-[#1B4332] hover:bg-[#143325] text-[#FDF6E3] text-xs font-bold"
+                      className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold"
                     >
                       {editingMaterialId ? 'Simpan Perubahan' : 'Simpan Materi'}
                     </button>
                   </div>
                 </form>
 
-                <div className="pt-4 border-t border-[#E5DEC9] space-y-2.5">
+                <div className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-bold text-sm">Daftar Materi ({materials.length})</h3>
                     {selectedMaterialIds.length > 0 && (
@@ -2499,8 +3120,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={m.id}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                         editingMaterialId === m.id
-                          ? 'bg-[#FEF3C7]/70 border-[#F59E0B]'
-                          : 'bg-white border-[#E5DEC9]'
+                          ? 'bg-[#EFF6FF]/70 border-[#93C5FD]'
+                          : 'bg-white border-[#E2E8F0]'
                       }`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
@@ -2510,11 +3131,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onChange={() =>
                             toggleSelection(m.id, selectedMaterialIds, setSelectedMaterialIds)
                           }
-                          className="w-4 h-4 mt-0.5 accent-[#1B4332] shrink-0"
+                          className="w-4 h-4 mt-0.5 accent-[#2563EB] shrink-0"
                         />
                         <div className="min-w-0">
                           <div className="font-semibold text-sm truncate">{m.title}</div>
-                          <div className="text-xs text-[#40594D]">
+                          <div className="text-xs text-[#475569]">
                             {m.subject} · Kelas {m.targetGrade}
                           </div>
                         </div>
@@ -2523,7 +3144,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => loadMaterialForEdit(m)}
-                          className="px-2 py-1 text-xs font-semibold text-[#1B4332] underline"
+                          className="px-2 py-1 text-xs font-semibold text-[#0F172A] underline"
                         >
                           Edit
                         </button>
@@ -2553,7 +3174,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* Glossary Cards */}
-              <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-xl font-bold">
                     {editingGlossaryId ? 'Edit Kartu Ringkasan' : 'Manajemen Kartu Ringkasan'}
@@ -2562,7 +3183,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={resetGloForm}
-                      className="text-xs font-semibold text-[#40594D] underline"
+                      className="text-xs font-semibold text-[#475569] underline"
                     >
                       Batal Edit
                     </button>
@@ -2575,14 +3196,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Istilah Konsep"
                       value={gloForm.term}
                       onChange={(e) => setGloForm((f) => ({ ...f, term: e.target.value }))}
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                     />
                     <select
                       value={gloForm.targetGrade}
                       onChange={(e) =>
                         setGloForm((f) => ({ ...f, targetGrade: e.target.value as TargetClass }))
                       }
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                     >
                       <option value="Semua">Semua Kelas</option>
                       <option value="X">Kelas X</option>
@@ -2595,31 +3216,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     placeholder="Kategori (misal: Metodologi Sains)"
                     value={gloForm.category}
                     onChange={(e) => setGloForm((f) => ({ ...f, category: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <textarea
                     rows={2}
                     placeholder="Definisi Konsep"
                     value={gloForm.definition}
                     onChange={(e) => setGloForm((f) => ({ ...f, definition: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <input
                     type="text"
                     placeholder="Tips Aplikasi di Soal HOTS"
                     value={gloForm.applicationTip}
                     onChange={(e) => setGloForm((f) => ({ ...f, applicationTip: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <button
                     type="submit"
-                    className="px-5 py-2.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1B4332] text-xs font-bold"
+                    className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold"
                   >
                     {editingGlossaryId ? 'Simpan Perubahan Kartu' : 'Tambah Kartu Ringkasan'}
                   </button>
                 </form>
 
-                <div className="pt-4 border-t border-[#E5DEC9] space-y-2.5">
+                <div className="pt-4 border-t border-[#E2E8F0] space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-bold text-sm">Kartu Tersimpan ({glossary.length})</h3>
                     {selectedGlossaryIds.length > 0 && (
@@ -2651,8 +3272,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={g.id}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                         editingGlossaryId === g.id
-                          ? 'bg-[#FEF3C7]/70 border-[#F59E0B]'
-                          : 'bg-white border-[#E5DEC9]'
+                          ? 'bg-[#EFF6FF]/70 border-[#93C5FD]'
+                          : 'bg-white border-[#E2E8F0]'
                       }`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
@@ -2662,11 +3283,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onChange={() =>
                             toggleSelection(g.id, selectedGlossaryIds, setSelectedGlossaryIds)
                           }
-                          className="w-4 h-4 mt-0.5 accent-[#1B4332] shrink-0"
+                          className="w-4 h-4 mt-0.5 accent-[#2563EB] shrink-0"
                         />
                         <div className="min-w-0">
                           <div className="font-semibold text-sm truncate">{g.term}</div>
-                          <div className="text-xs text-[#40594D]">
+                          <div className="text-xs text-[#475569]">
                             {g.category} · Kelas {g.targetGrade}
                           </div>
                         </div>
@@ -2675,7 +3296,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <button
                           type="button"
                           onClick={() => loadGlossaryForEdit(g)}
-                          className="px-2 py-1 text-xs font-semibold text-[#1B4332] underline"
+                          className="px-2 py-1 text-xs font-semibold text-[#0F172A] underline"
                         >
                           Edit
                         </button>
@@ -2711,7 +3332,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <section className="space-y-6">
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Package List & Create */}
-                <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-5 space-y-4">
+                <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 space-y-4">
                   <h2 className="font-display text-lg font-bold">Daftar Paket Soal</h2>
                   <div className="space-y-2">
                     {packages.map((p) => {
@@ -2721,8 +3342,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           key={p.id}
                           className={`p-3 rounded-xl border transition-colors ${
                             active
-                              ? 'bg-[#1B4332] text-[#FDF6E3] border-[#1B4332]'
-                              : 'bg-white border-[#E5DEC9] hover:border-[#F59E0B]'
+                              ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                              : 'bg-white border-[#E2E8F0] hover:border-[#93C5FD]'
                           }`}
                         >
                           <button
@@ -2773,7 +3394,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                   <form
                     onSubmit={handleCreatePackage}
-                    className="pt-4 border-t border-[#E5DEC9] space-y-2.5"
+                    className="pt-4 border-t border-[#E2E8F0] space-y-2.5"
                   >
                     <div className="text-xs font-bold">Buat Paket Baru</div>
                     <input
@@ -2781,14 +3402,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Kode Paket (mis. PKT-D)"
                       value={newPkgForm.code}
                       onChange={(e) => setNewPkgForm((f) => ({ ...f, code: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-mono"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-mono"
                     />
                     <input
                       type="text"
                       placeholder="Judul Paket"
                       value={newPkgForm.title}
                       onChange={(e) => setNewPkgForm((f) => ({ ...f, title: e.target.value }))}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                     />
                     <select
                       value={newPkgForm.targetGrade}
@@ -2798,7 +3419,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           targetGrade: e.target.value as TargetClass,
                         }))
                       }
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                     >
                       <option value="Semua">Semua Kelas</option>
                       <option value="X">Kelas X</option>
@@ -2807,7 +3428,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </select>
                     <button
                       type="submit"
-                      className="w-full py-2 rounded-xl bg-[#F59E0B] text-[#1B4332] font-bold text-xs inline-flex items-center justify-center gap-1"
+                      className="w-full py-2 rounded-xl bg-[#2563EB] text-white font-bold text-xs inline-flex items-center justify-center gap-1"
                     >
                       <Plus className="w-4 h-4" /> Buat Paket
                     </button>
@@ -2817,9 +3438,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 {/* Selected Package Settings & Questions */}
                 {selectedPkg && (
                   <div className="lg:col-span-2 space-y-6">
-                    <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+                    <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
                       {editingPkgMeta ? (
-                        <div className="p-4 rounded-xl bg-[#FDF6E3] border border-[#F59E0B] space-y-3">
+                        <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#93C5FD] space-y-3">
                           <div className="text-xs font-bold">Edit Identitas Paket</div>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             <input
@@ -2829,7 +3450,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 setPkgMetaForm((f) => ({ ...f, code: e.target.value }))
                               }
                               placeholder="Kode"
-                              className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-mono"
+                              className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-mono"
                             />
                             <input
                               type="text"
@@ -2838,7 +3459,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 setPkgMetaForm((f) => ({ ...f, title: e.target.value }))
                               }
                               placeholder="Judul Paket"
-                              className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                              className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                             />
                           </div>
                           <div className="flex gap-2">
@@ -2854,14 +3475,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 setEditingPkgMeta(false);
                                 notify('success', 'Identitas paket diperbarui.');
                               }}
-                              className="px-4 py-1.5 rounded-lg bg-[#1B4332] text-[#FDF6E3] text-xs font-bold"
+                              className="px-4 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold"
                             >
                               Simpan Paket
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingPkgMeta(false)}
-                              className="px-3 py-1.5 rounded-lg bg-white border border-[#D8CEB4] text-xs font-semibold"
+                              className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold"
                             >
                               Batal
                             </button>
@@ -2880,18 +3501,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                               type="button"
                               onClick={handleDownloadQuestionTemplate}
-                              className="px-3 py-1.5 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold inline-flex items-center gap-1"
+                              className="px-3 py-1.5 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold inline-flex items-center gap-1"
                             >
                               <Download className="w-3.5 h-3.5" /> Template Excel
                             </button>
                             <button
                               type="button"
                               onClick={handleExportPackageExcel}
-                              className="px-3 py-1.5 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold inline-flex items-center gap-1"
+                              className="px-3 py-1.5 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold inline-flex items-center gap-1"
                             >
                               <Download className="w-3.5 h-3.5" /> Ekspor Excel
                             </button>
-                            <label className="px-3 py-1.5 rounded-xl bg-[#1B4332] text-[#FDF6E3] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer">
+                            <label className="px-3 py-1.5 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer">
                               <Upload className="w-3.5 h-3.5" /> Impor Excel/CSV/JSON
                               <input
                                 type="file"
@@ -2904,7 +3525,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[#E5DEC9] text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-[#E2E8F0] text-xs">
                         <label className="flex items-center gap-2 font-semibold">
                           <input
                             type="checkbox"
@@ -2912,7 +3533,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onChange={(e) =>
                               updateSelectedPkg((p) => ({ ...p, active: e.target.checked }))
                             }
-                            className="w-4 h-4 accent-[#1B4332]"
+                            className="w-4 h-4 accent-[#2563EB]"
                           />
                           Paket Aktif
                         </label>
@@ -2926,7 +3547,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 shuffleOptions: e.target.checked,
                               }))
                             }
-                            className="w-4 h-4 accent-[#1B4332]"
+                            className="w-4 h-4 accent-[#2563EB]"
                           />
                           Acak Opsi A–E
                         </label>
@@ -2940,7 +3561,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 targetGrade: e.target.value as TargetClass,
                               }))
                             }
-                            className="px-2 py-1 rounded-lg border border-[#D8CEB4] bg-white"
+                            className="px-2 py-1 rounded-lg border border-[#CBD5E1] bg-white"
                           >
                             <option value="Semua">Semua</option>
                             <option value="X">X</option>
@@ -2961,7 +3582,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 questionsPerSession: Math.max(1, Number(e.target.value) || 1),
                               }))
                             }
-                            className="w-16 px-2 py-1 rounded-lg border border-[#D8CEB4] bg-white font-mono"
+                            className="w-16 px-2 py-1 rounded-lg border border-[#CBD5E1] bg-white font-mono"
                           />
                         </label>
                       </div>
@@ -2969,7 +3590,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {/* Manual Question Form (Add / Edit) */}
                       <form
                         onSubmit={handleSaveQuestion}
-                        className="pt-4 border-t border-[#E5DEC9] space-y-3"
+                        className="pt-4 border-t border-[#E2E8F0] space-y-3"
                       >
                         <div className="flex items-center justify-between">
                           <div className="text-sm font-bold">
@@ -2981,7 +3602,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                               type="button"
                               onClick={resetQForm}
-                              className="text-xs font-semibold text-[#40594D] underline"
+                              className="text-xs font-semibold text-[#475569] underline"
                             >
                               Batal Edit
                             </button>
@@ -2993,7 +3614,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onChange={(e) =>
                               setQForm((f) => ({ ...f, type: e.target.value as QuestionType }))
                             }
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           >
                             <option value="PG">Pilihan Ganda (PG)</option>
                             <option value="PGK">Pilihan Ganda Kompleks (PGK)</option>
@@ -3007,7 +3628,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 cognitiveLevel: e.target.value as CognitiveLevel,
                               }))
                             }
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           >
                             <option value="C4">Level C4 (Analisis)</option>
                             <option value="C5">Level C5 (Evaluasi)</option>
@@ -3018,7 +3639,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             placeholder="Topik Materi"
                             value={qForm.topic}
                             onChange={(e) => setQForm((f) => ({ ...f, topic: e.target.value }))}
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           />
                         </div>
                         <textarea
@@ -3026,14 +3647,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           placeholder="Stimulus Data / Wacana (opsional)"
                           value={qForm.stimulus}
                           onChange={(e) => setQForm((f) => ({ ...f, stimulus: e.target.value }))}
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                         />
                         <textarea
                           rows={2}
                           placeholder="Pertanyaan Analitis"
                           value={qForm.prompt}
                           onChange={(e) => setQForm((f) => ({ ...f, prompt: e.target.value }))}
-                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                          className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                         />
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           <input
@@ -3045,7 +3666,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }
                             value={qForm.optA}
                             onChange={(e) => setQForm((f) => ({ ...f, optA: e.target.value }))}
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           />
                           <input
                             type="text"
@@ -3054,7 +3675,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }
                             value={qForm.optB}
                             onChange={(e) => setQForm((f) => ({ ...f, optB: e.target.value }))}
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           />
                           <input
                             type="text"
@@ -3063,7 +3684,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }
                             value={qForm.optC}
                             onChange={(e) => setQForm((f) => ({ ...f, optC: e.target.value }))}
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           />
                           <input
                             type="text"
@@ -3072,7 +3693,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }
                             value={qForm.optD}
                             onChange={(e) => setQForm((f) => ({ ...f, optD: e.target.value }))}
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           />
                           <input
                             type="text"
@@ -3083,7 +3704,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             }
                             value={qForm.optE}
                             onChange={(e) => setQForm((f) => ({ ...f, optE: e.target.value }))}
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           />
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -3098,7 +3719,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onChange={(e) =>
                               setQForm((f) => ({ ...f, correctStr: e.target.value }))
                             }
-                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-mono"
+                            className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-mono"
                           />
                           <input
                             type="text"
@@ -3107,12 +3728,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onChange={(e) =>
                               setQForm((f) => ({ ...f, explanation: e.target.value }))
                             }
-                            className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                            className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                           />
                         </div>
                         <button
                           type="submit"
-                          className="px-4 py-2 rounded-xl bg-[#F59E0B] text-[#1B4332] font-bold text-xs"
+                          className="px-4 py-2 rounded-xl bg-[#2563EB] text-white font-bold text-xs"
                         >
                           {editingQuestionId ? 'Simpan Perubahan Soal' : 'Tambahkan Butir Soal'}
                         </button>
@@ -3120,7 +3741,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
 
                     {/* Questions List (Selectable · Editable · Deletable) */}
-                    <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-3">
+                    <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
                           <input
@@ -3137,7 +3758,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 setSelectedQuestionIds([]);
                               }
                             }}
-                            className="w-4 h-4 accent-[#1B4332]"
+                            className="w-4 h-4 accent-[#2563EB]"
                           />
                           <h4 className="font-bold text-sm">
                             Daftar Soal pada {selectedPkg.code} ({selectedPkg.questions.length})
@@ -3162,10 +3783,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             key={q.id}
                             className={`p-3.5 rounded-xl border flex items-start justify-between gap-3 ${
                               editing
-                                ? 'bg-[#FEF3C7]/70 border-[#F59E0B]'
+                                ? 'bg-[#EFF6FF]/70 border-[#93C5FD]'
                                 : checked
-                                ? 'bg-[#F5EDD6]/60 border-[#D8CEB4]'
-                                : 'bg-white border-[#E5DEC9]'
+                                ? 'bg-[#F1F5F9]/60 border-[#CBD5E1]'
+                                : 'bg-white border-[#E2E8F0]'
                             }`}
                           >
                             <div className="flex items-start gap-2.5 min-w-0">
@@ -3179,20 +3800,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     setSelectedQuestionIds
                                   )
                                 }
-                                className="w-4 h-4 mt-1 accent-[#1B4332] shrink-0"
+                                className="w-4 h-4 mt-1 accent-[#2563EB] shrink-0"
                               />
                               <div className="min-w-0 space-y-1">
                                 <div className="text-xs font-semibold text-[#B45309]">
                                   #{idx + 1} · {q.type} · {q.cognitiveLevel} · {q.topic}
                                 </div>
-                                <div className="text-sm font-medium text-[#1B4332]">{q.prompt}</div>
+                                <div className="text-sm font-medium text-[#0F172A]">{q.prompt}</div>
                               </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => loadQuestionForEdit(q)}
-                                className="text-xs font-semibold text-[#1B4332] underline"
+                                className="text-xs font-semibold text-[#0F172A] underline"
                               >
                                 Edit
                               </button>
@@ -3231,13 +3852,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* TAB 5: REKAP SISWA (KKM 75 - PILIH · EDIT · HAPUS) */}
           {activeTab === 'rekap' && (
-            <section className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+            <section className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-xl font-bold">
                     Rekapitulasi Nilai Peserta (KKM 75)
                   </h2>
-                  <p className="text-xs text-[#40594D]">
+                  <p className="text-xs text-[#475569]">
                     Total {filteredResults.length} riwayat ujian terekam · Centang untuk hapus massal atau klik Edit untuk penyesuaian nilai.
                   </p>
                 </div>
@@ -3247,7 +3868,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     placeholder="Cari NIS / Nama / Paket..."
                     value={resultSearch}
                     onChange={(e) => setResultSearch(e.target.value)}
-                    className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs w-48"
+                    className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs w-48"
                   />
                   {selectedResultIds.length > 0 && (
                     <button
@@ -3261,28 +3882,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => exportResultsExcel('xlsx')}
-                    className="px-3 py-2 rounded-xl bg-[#1B4332] text-[#FDF6E3] text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" /> Excel (.xlsx)
                   </button>
                   <button
                     type="button"
                     onClick={() => exportResultsExcel('csv')}
-                    className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold"
+                    className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold"
                   >
                     CSV (.csv)
                   </button>
                   <button
                     type="button"
                     onClick={exportResultsWord}
-                    className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold"
+                    className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold"
                   >
                     Word (.doc)
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
-                    className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Printer className="w-3.5 h-3.5" /> Cetak / PDF
                   </button>
@@ -3315,13 +3936,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {editingResult && (
                 <form
                   onSubmit={handleSaveEditedResult}
-                  className="p-4 rounded-xl bg-[#FEF3C7]/60 border border-[#F59E0B] grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+                  className="p-4 rounded-xl bg-[#EFF6FF] border border-[#93C5FD] grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
                 >
                   <div className="sm:col-span-2">
-                    <div className="text-xs font-bold text-[#1B4332]">
+                    <div className="text-xs font-bold text-[#0F172A]">
                       Edit Nilai: {editingResult.studentName} ({editingResult.packageCode})
                     </div>
-                    <div className="text-[11px] text-[#40594D]">
+                    <div className="text-[11px] text-[#475569]">
                       NIS {editingResult.nis} · Kelas {editingResult.grade}
                     </div>
                   </div>
@@ -3337,7 +3958,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           r ? { ...r, score: Number(e.target.value) } : null
                         )
                       }
-                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#D8CEB4] font-mono text-sm"
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] font-mono text-sm"
                     />
                   </div>
                   <div>
@@ -3361,20 +3982,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             : null
                         )
                       }
-                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#D8CEB4] font-mono text-sm"
+                      className="w-full px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] font-mono text-sm"
                     />
                   </div>
                   <div className="flex gap-2">
                     <button
                       type="submit"
-                      className="flex-1 py-2 px-3 rounded-lg bg-[#1B4332] text-[#FDF6E3] text-xs font-bold"
+                      className="flex-1 py-2 px-3 rounded-lg bg-[#2563EB] text-white text-xs font-bold"
                     >
                       Simpan
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditingResult(null)}
-                      className="py-2 px-3 rounded-lg bg-white border border-[#D8CEB4] text-xs font-semibold"
+                      className="py-2 px-3 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold"
                     >
                       Batal
                     </button>
@@ -3385,7 +4006,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full text-xs sm:text-sm text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[#E5DEC9] text-[#40594D]">
+                    <tr className="border-b border-[#E2E8F0] text-[#475569]">
                       <th className="no-print py-2.5 px-2.5">
                         <input
                           type="checkbox"
@@ -3401,7 +4022,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               setSelectedResultIds([]);
                             }
                           }}
-                          className="w-4 h-4 accent-[#1B4332]"
+                          className="w-4 h-4 accent-[#2563EB]"
                         />
                       </th>
                       <th className="py-2.5 px-2.5">NIS</th>
@@ -3419,7 +4040,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <tbody className="divide-y divide-[#F0E9D4]">
                     {filteredResults.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="py-8 text-center text-[#40594D]">
+                        <td colSpan={11} className="py-8 text-center text-[#475569]">
                           Belum ada hasil ujian peserta.
                         </td>
                       </tr>
@@ -3428,7 +4049,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <tr
                           key={r.id}
                           className={
-                            selectedResultIds.includes(r.id) ? 'bg-[#F5EDD6]/60' : 'hover:bg-[#FDF6E3]/60'
+                            selectedResultIds.includes(r.id) ? 'bg-[#F1F5F9]/60' : 'hover:bg-[#F8FAFC]'
                           }
                         >
                           <td className="no-print py-2.5 px-2.5">
@@ -3438,7 +4059,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               onChange={() =>
                                 toggleSelection(r.id, selectedResultIds, setSelectedResultIds)
                               }
-                              className="w-4 h-4 accent-[#1B4332]"
+                              className="w-4 h-4 accent-[#2563EB]"
                             />
                           </td>
                           <td className="py-2.5 px-2.5 font-mono tabular-nums">{r.nis}</td>
@@ -3464,7 +4085,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <button
                               type="button"
                               onClick={() => setEditingResult(r)}
-                              className="text-xs font-semibold text-[#1B4332] underline"
+                              className="text-xs font-semibold text-[#0F172A] underline"
                             >
                               Edit
                             </button>
@@ -3497,14 +4118,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           {/* TAB 6: ANALISIS BUTIR */}
           {activeTab === 'analisis' && (
-            <section className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+            <section className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
                   <h2 className="font-display text-xl font-bold">Analisis Butir Soal</h2>
                   <select
                     value={analysisPkg?.id || ''}
                     onChange={(e) => setAnalysisPkgId(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold"
+                    className="px-3 py-1.5 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold"
                   >
                     {packages.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -3518,14 +4139,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     type="button"
                     onClick={() => exportItemAnalysis('xlsx')}
-                    className="px-3 py-2 rounded-xl bg-[#1B4332] text-[#FDF6E3] text-xs font-semibold inline-flex items-center gap-1.5"
+                    className="px-3 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Download className="w-3.5 h-3.5" /> Ekspor Excel
                   </button>
                   <button
                     type="button"
                     onClick={() => exportItemAnalysis('csv')}
-                    className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs font-semibold"
+                    className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold"
                   >
                     Ekspor CSV
                   </button>
@@ -3535,7 +4156,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full text-xs sm:text-sm text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-[#E5DEC9] text-[#40594D]">
+                    <tr className="border-b border-[#E2E8F0] text-[#475569]">
                       <th className="py-2.5 px-3">No</th>
                       <th className="py-2.5 px-3">Topik & Level</th>
                       <th className="py-2.5 px-3">Tipe</th>
@@ -3552,7 +4173,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <td className="py-2.5 px-3 font-mono tabular-nums">{row.no}</td>
                         <td className="py-2.5 px-3">
                           <div className="font-semibold">{row.q.topic}</div>
-                          <div className="text-xs text-[#40594D]">Level {row.q.cognitiveLevel}</div>
+                          <div className="text-xs text-[#475569]">Level {row.q.cognitiveLevel}</div>
                         </td>
                         <td className="py-2.5 px-3 font-mono">{row.q.type}</td>
                         <td className="py-2.5 px-3 font-mono tabular-nums">{row.answered}</td>
@@ -3568,7 +4189,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               setActiveTab('paket');
                               setTimeout(() => loadQuestionForEdit(row.q), 60);
                             }}
-                            className="text-xs font-semibold text-[#1B4332] underline"
+                            className="text-xs font-semibold text-[#0F172A] underline"
                           >
                             Edit Soal
                           </button>
@@ -3584,7 +4205,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* TAB 7: AKUN GURU & WEBHOOK (SUPER ADMIN ONLY) */}
           {activeTab === 'akun' && session.role === 'superadmin' && (
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="font-display text-xl font-bold">
                     {editingAccountId ? 'Edit Akun Guru' : 'Manajemen Akun Guru'}
@@ -3593,7 +4214,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <button
                       type="button"
                       onClick={resetTeacherForm}
-                      className="text-xs font-semibold text-[#40594D] underline"
+                      className="text-xs font-semibold text-[#475569] underline"
                     >
                       Batal Edit
                     </button>
@@ -3606,7 +4227,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     placeholder="Nama Lengkap Guru"
                     value={teacherForm.fullName}
                     onChange={(e) => setTeacherForm((f) => ({ ...f, fullName: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <div className="grid grid-cols-2 gap-3">
                     <input
@@ -3614,7 +4235,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       placeholder="Username Login"
                       value={teacherForm.username}
                       onChange={(e) => setTeacherForm((f) => ({ ...f, username: e.target.value }))}
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                     />
                     <input
                       type="password"
@@ -3623,18 +4244,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       }
                       value={teacherForm.password}
                       onChange={(e) => setTeacherForm((f) => ({ ...f, password: e.target.value }))}
-                      className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
+                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 rounded-xl bg-[#1B4332] text-[#FDF6E3] text-xs font-bold"
+                    className="px-5 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs font-bold"
                   >
                     {editingAccountId ? 'Simpan Perubahan Akun' : 'Tambah Akun Guru'}
                   </button>
                 </form>
 
-                <div className="pt-4 border-t border-[#E5DEC9] space-y-2">
+                <div className="pt-4 border-t border-[#E2E8F0] space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold">Daftar Akun ({accounts.length})</span>
                     {selectedAccountIds.length > 0 && (
@@ -3668,8 +4289,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       key={acc.id}
                       className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                         editingAccountId === acc.id
-                          ? 'bg-[#FEF3C7]/70 border-[#F59E0B]'
-                          : 'bg-white border-[#E5DEC9]'
+                          ? 'bg-[#EFF6FF]/70 border-[#93C5FD]'
+                          : 'bg-white border-[#E2E8F0]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -3680,14 +4301,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onChange={() =>
                               toggleSelection(acc.id, selectedAccountIds, setSelectedAccountIds)
                             }
-                            className="w-4 h-4 accent-[#1B4332]"
+                            className="w-4 h-4 accent-[#2563EB]"
                           />
                         ) : (
-                          <CheckSquare className="w-4 h-4 text-[#1B4332]/40" />
+                          <CheckSquare className="w-4 h-4 text-[#0F172A]/40" />
                         )}
                         <div className="min-w-0">
                           <div className="font-semibold text-sm truncate">{acc.fullName}</div>
-                          <div className="text-xs text-[#40594D] font-mono">
+                          <div className="text-xs text-[#475569] font-mono">
                             @{acc.username} · {acc.role}
                           </div>
                         </div>
@@ -3703,7 +4324,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               password: '',
                             });
                           }}
-                          className="text-xs font-semibold text-[#1B4332] underline"
+                          className="text-xs font-semibold text-[#0F172A] underline"
                         >
                           Edit
                         </button>
@@ -3734,9 +4355,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-6 space-y-4">
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
                 <h2 className="font-display text-xl font-bold">Webhook Google Sheets</h2>
-                <p className="text-xs text-[#40594D] leading-relaxed">
+                <p className="text-xs text-[#475569] leading-relaxed">
                   Tempelkan URL Web App Google Apps Script Anda agar setiap hasil ujian siswa otomatis dikirimkan ke Google Sheets secara real-time.
                 </p>
                 <input
@@ -3744,20 +4365,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   placeholder="https://script.google.com/macros/s/.../exec"
                   value={webhookInput}
                   onChange={(e) => setWebhookInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#D8CEB4] text-sm font-mono"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
                 />
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     onClick={handleSaveWebhook}
-                    className="px-5 py-2.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1B4332] font-bold text-xs"
+                    className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs"
                   >
                     Simpan Webhook
                   </button>
                   <button
                     type="button"
                     onClick={handleTestWebhook}
-                    className="px-4 py-2.5 rounded-xl bg-[#1B4332] text-[#FDF6E3] font-semibold text-xs inline-flex items-center gap-1.5"
+                    className="px-4 py-2.5 rounded-xl bg-[#2563EB] text-white font-semibold text-xs inline-flex items-center gap-1.5"
                   >
                     <Send className="w-3.5 h-3.5" /> Uji Koneksi Webhook
                   </button>
