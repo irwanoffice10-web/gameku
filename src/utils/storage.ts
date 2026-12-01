@@ -34,7 +34,7 @@ const KEYS = {
   SEED_REV: 'nusaquest_tka_seed_rev',
 };
 
-const CURRENT_SEED_REV = 'sosiologi_all_6pkg_v3';
+const CURRENT_SEED_REV = 'sosiologi_all_6pkg_v4';
 
 function readJson<T>(key: string, fallback: T): T {
   try {

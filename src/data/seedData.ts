@@ -8,6 +8,8 @@ import {
   TeacherAccount,
 } from '../types';
 import { simpleHash } from '../utils/security';
+import { MODUL_SOSIOLOGI_X_SECTIONS } from './modulSosiologiXContent';
+import { MODUL_SOSIOLOGI_XI_SECTIONS } from './modulSosiologiXIContent';
 import { SOSIOLOGI_X_PACKAGES } from './sosiologiKelasX';
 import { SOSIOLOGI_XI_PACKAGES } from './sosiologiKelasXI';
 
@@ -228,28 +230,7 @@ export const SEED_MATERIALS: MaterialItem[] = [
       'C5: Membandingkan tujuan penelitian (eksploratif, deskriptif, eksplanatif, evaluatif) serta memilih pendekatan tepat antara kuantitatif, kualitatif, dan mixed methods (Sequential Explanatory, Sequential Exploratory, Concurrent).',
       'C6: Menyusun rancangan penelitian sosial (data primer vs sekunder, observasi, wawancara, kuesioner, FGD) sekaligus mendeteksi pelanggaran etika (pemalsuan data, plagiarisme, bias peneliti, informed consent peserta belum dewasa).',
     ],
-    sections: [
-      {
-        title: 'BAB I.A — Pengantar, Tokoh, Karakteristik & Cabang Ilmu Sosiologi',
-        content:
-          'Sosiologi (socius = kawan/masyarakat, logos = ilmu) lahir pada abad ke-19 didorong Revolusi Industri, Revolusi Prancis 1789, dan kemajuan ilmu pengetahuan. Tokoh utama: Auguste Comte (Bapak Sosiologi, hukum tiga tahap: teologis-metafisik-positif), Émile Durkheim (fakta sosial), Karl Marx (konflik kelas), Max Weber (tindakan sosial & makna subjektif), Herbert Spencer (evolusi sosial), serta tokoh Indonesia Selo Soemardjan & Soerjono Soekanto. Empat karakteristik utamanya: Empiris (berbasis fakta/observasi), Teoretis (penjelasan logis hubungan antargejala), Kumulatif (menyempurnakan teori lama), dan Nonetis (objektif tanpa menghakimi baik-buruk). Objek material adalah masyarakat dan gejalanya, sedangkan objek formal adalah hubungan dan proses interaksi antarmanusia, dikaji lewat 10 cabang: keluarga, pendidikan, ekonomi, politik, hukum, agama, perkotaan, pedesaan, industri, dan lingkungan.',
-      },
-      {
-        title: 'BAB I.B — Fungsi Sosiologi dalam Mengkaji & Memecahkan Masalah Masyarakat',
-        content:
-          '1) Perencanaan Sosial: mengidentifikasi kebutuhan, memetakan kondisi sosial-ekonomi, menentukan sasaran, dan memperkirakan dampak kebijakan. 2) Pembangunan Sosial: meningkatkan kualitas hidup dan SDM melalui tahap perencanaan, pelaksanaan, pengawasan, dan evaluasi (misalnya pelatihan kewirausahaan warga). 3) Pemecahan Masalah Sosial: menganalisis akar penyebab, dampak, dan solusi atas kemiskinan, pengangguran, kriminalitas, kenakalan remaja, konflik, dan kesenjangan sosial (misalnya penanganan perundungan di sekolah yang mencakup perlindungan korban, pembinaan, dan pencegahan). 4) Penelitian Sosial: menyelidiki fenomena secara ilmiah dan sistematis.',
-      },
-      {
-        title: 'BAB II.A–B — Rancangan & Tiga Pendekatan Metode Penelitian Sosial',
-        content:
-          'Tujuan penelitian sosial terbagi empat: Eksploratif (menggali fenomena baru), Deskriptif (menggambarkan keadaan), Eksplanatif (menguji hubungan/pengaruh antarvariabel), dan Evaluatif (menilai keberhasilan program). Rancangan penelitian memuat 12 unsur dari judul, latar belakang, identifikasi & rumusan masalah (berbentuk pertanyaan), tujuan, manfaat, kajian pustaka, metode, populasi/sampel/informan, pengumpulan data, analisis, hingga jadwal. Tiga pendekatan utama: (1) Kuantitatif: data angka, instrumen terstruktur (kuesioner/survei), analisis statistik; (2) Kualitatif: pemahaman mendalam di lingkungan alami melalui wawancara (terstruktur/semiterstruktur/tak terstruktur), observasi, dokumentasi, dan FGD; (3) Mixed Methods: menggabungkan keduanya lewat desain Sequential Explanatory (kuantitatif dulu lalu kualitatif), Sequential Exploratory (kualitatif dulu lalu kuantitatif), atau Concurrent/Convergent (bersamaan).',
-      },
-      {
-        title: 'BAB II.C — Sumber Data, Etika Penelitian & Studi Kasus HOTS',
-        content:
-          'Data primer dikumpulkan langsung peneliti dari sumber pertama (jawaban kuesioner, wawancara, observasi), sedangkan data sekunder berasal dari sumber tersedia (buku, jurnal, laporan BPS, arsip sekolah). Etika penelitian menuntut kejujuran, objektivitas, informed consent (persetujuan setelah penjelasan), kerahasiaan/privasi (memakai kode/nama samaran), tidak merugikan peserta, menghormati hak penolakan sukarela, anti-plagiarisme, dan izin orang tua/wali bila melibatkan peserta di bawah umur. Pelanggaran etika mencakup pemalsuan data, plagiarisme, manipulasi hasil, pemaksaan, dan bias peneliti. Penerapan studi kasus modul: penggunaan media sosial siswa (kuantitatif durasi), melemahnya gotong royong perumahan (fungsi perencanaan & partisipasi), serta pengalaman korban perundungan (kualitatif dengan perlindungan identitas).',
-      },
-    ],
+    sections: MODUL_SOSIOLOGI_X_SECTIONS,
     uploadedDataUrl: '/assets/aistudio/Modul_IPS_Sosiologi_Kelas_X_10A_13d0fd6e.pdf',
     uploadedFileName: 'Modul_IPS_Sosiologi_Kelas_X_10A.pdf',
     uploadedMimeType: 'application/pdf',
@@ -272,28 +253,7 @@ export const SEED_MATERIALS: MaterialItem[] = [
       'C5: Menganalisis jenis konflik berdasarkan pihak (pribadi, antarkelompok, individu-kelompok), kedudukan (horizontal, vertikal, diagonal), sifat (konstruktif vs destruktif), bentuk pertentangan (realistis vs nonrealistis), serta dampak positif dan negatifnya.',
       'C6: Menentukan strategi penyelesaian konflik melalui 9 bentuk akomodasi (Koersi, Kompromi, Arbitrase, Mediasi, Konsiliasi, Toleransi, Stalemate, Ajudikasi, Segregasi) serta membedakan peran mediator vs arbiter.',
     ],
-    sections: [
-      {
-        title: 'BAB I — Permasalahan Sosial, Manifest vs Latent & 5 Upaya Penanganan',
-        content:
-          'Permasalahan sosial adalah kesenjangan antara harapan nilai/norma masyarakat dengan kenyataan yang merugikan banyak orang dan memerlukan penyelesaian bersama (berbeda dari masalah pribadi). Empat faktor penyebab: Ekonomi (kemiskinan, pengangguran, putus sekolah), Biologis (wabah penyakit, gizi buruk), Psikologis (stres berat, gangguan mental, narkoba), dan Sosial Budaya (diskriminasi, kenakalan remaja, lunturnya gotong royong). Pembedaan penting: Manifest Social Problem = masalah sudah disadari dan diakui masyarakat (mis. pengangguran atau protes pencemaran sungai); Latent Social Problem = masalah sudah ada tetapi belum disadari/dianggap wajar (mis. perundungan verbal dianggap bercanda). Lima upaya penanganan: Preventif (mencegah sebelum terjadi, mis. penyuluhan), Represif (menindak setelah terjadi, mis. sanksi/denda), Persuasif (ajakan & dialog tanpa paksaan), Koersif (paksaan atau penertiban hukum tegas), dan Rehabilitasi (memulihkan kondisi & fungsi sosial korban/pelaku).',
-      },
-      {
-        title: 'BAB II.A–E — Konflik Sosial, Kekerasan, Faktor Penyebab & Dampaknya',
-        content:
-          'Konflik sosial adalah pertentangan dua pihak atau lebih akibat perbedaan kepentingan, nilai, atau tujuan; berbeda dengan persaingan yang bersifat sportif tanpa niat menjatuhkan, serta berbeda dari kekerasan (tindakan yang menimbulkan derita fisik, psikologis, struktural akibat ketidakadilan sistem, atau budaya yang membenarkan diskriminasi atas nama tradisi). Delapan pemicu konflik: perbedaan individu, perbedaan kebudayaan, perbedaan kepentingan, perubahan sosial terlalu cepat, perbedaan status/kedudukan, diskriminasi & prasangka, kurangnya komunikasi/hoaks, dan perebutan sumber daya. Klasifikasi konflik: Horizontal (kedudukan setara, mis. antarkelompok warga), Vertikal (kedudukan berbeda, mis. buruh vs pengusaha), Diagonal (ketidakadilan distribusi sumber daya), Konstruktif (melahirkan perbaikan/kebijakan baru), Destruktif (kerusakan & disintegrasi), Realistis (memperjuangkan tuntutan nyata), Nonrealistis (pelampiasan amarah). Dampak positifnya mempererat solidaritas internal dan mendorong perubahan/aturan baru; dampak negatifnya memicu disintegrasi, trauma, kerugian ekonomi, hingga korban jiwa.',
-      },
-      {
-        title: 'BAB II.F — Sembilan Bentuk Akomodasi Penyelesaian Konflik Sosial',
-        content:
-          'Akomodasi adalah upaya meredakan pertentangan untuk mencapai kesepakatan dan integrasi sosial: (1) Koersi: paksaan pihak lebih kuat; (2) Kompromi: kedua pihak saling mengurangi tuntutan/mengalah; (3) Arbitrase: pihak ketiga (arbiter) berwenang memberi keputusan MENGIKAT; (4) Mediasi: pihak ketiga (mediator) menjadi penengah NETRAL tanpa memaksakan putusan; (5) Konsiliasi: mempertemukan pihak bertikai lewat lembaga/badan tertentu; (6) Toleransi: saling menghargai perbedaan tanpa kesepakatan formal; (7) Stalemate: kekuatan berimbang sehingga pertikaian berhenti sendiri; (8) Ajudikasi: penyelesaian lewat pengadilan dan putusan hakim; (9) Segregasi: pemisahan sementara pihak bertikai untuk mencegah bentrokan.',
-      },
-      {
-        title: 'BAB V — Strategi Menjawab Soal Cerita & Kata Kunci PAS',
-        content:
-          'Pindai kata kunci pada stimulus soal: Belum disadari = Latent; Sudah diakui = Manifest; Sosialisasi sebelum pelanggaran = Preventif; Sanksi sesudah pelanggaran = Represif; Ajakan/nasihat = Persuasif; Paksaan aturan = Koersif; Pemulihan = Rehabilitasi. Pada konflik: Buruh vs pengusaha = Vertikal; Kelompok setara = Horizontal; Saling mengurangi tuntutan = Kompromi; Penengah tak memutus = Mediasi; Pihak ketiga memutus mengikat = Arbitrase; Dibawa ke pengadilan = Ajudikasi; Sama kuat berhenti = Stalemate; Dipisahkan = Segregasi.',
-      },
-    ],
+    sections: MODUL_SOSIOLOGI_XI_SECTIONS,
     uploadedDataUrl: '/assets/aistudio/Modul_Persiapan_PAS_Sosiologi_Kelas_XI_606b5b01.pdf',
     uploadedFileName: 'Modul_Persiapan_PAS_Sosiologi_Kelas_XI.pdf',
     uploadedMimeType: 'application/pdf',

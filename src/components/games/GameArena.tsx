@@ -621,7 +621,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
         )}
 
         {/* Level Gate Banner (Unlock Next Level OR Retry when < 7 correct) */}
-        {activeQuestionIdx === null && canAdvanceLevel && (
+        {gameMode !== 'direct' && activeQuestionIdx === null && canAdvanceLevel && (
           <div className="pointer-events-none absolute top-3 left-3 right-3 flex justify-center z-20">
             <div className="pointer-events-auto bg-emerald-900/95 border border-emerald-400 text-emerald-50 rounded-2xl px-4 py-2.5 shadow-xl flex flex-wrap items-center justify-center gap-3 max-w-2xl">
               <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
@@ -657,7 +657,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
           </div>
         )}
 
-        {activeQuestionIdx === null && levelFailedGate && (
+        {gameMode !== 'direct' && activeQuestionIdx === null && levelFailedGate && (
           <div className="pointer-events-none absolute top-3 left-3 right-3 flex justify-center z-20">
             <div className="pointer-events-auto bg-[#451A1A]/95 border border-rose-400/70 text-rose-50 rounded-2xl px-4 py-2.5 shadow-xl flex flex-wrap items-center justify-center gap-3 max-w-2xl">
               <div className="flex items-center gap-2 text-xs sm:text-sm">

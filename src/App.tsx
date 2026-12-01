@@ -1,11 +1,10 @@
 import React, { useCallback, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard';
-import { AdminLoginModal } from './components/AdminLoginModal';
 import { DualModeViewer } from './components/DualModeViewer';
 import { LandingPage } from './components/LandingPage';
 import { ResultScreen } from './components/ResultScreen';
-import { StudentGateModal } from './components/StudentGateModal';
 import { StudentLobby } from './components/StudentLobby';
+import { AuthModalRole, UnifiedAuthModal } from './components/UnifiedAuthModal';
 import {
   ConfirmModal,
   ConfirmState,
@@ -62,8 +61,8 @@ export default function App() {
   const [view, setView] = useState<AppView>(() =>
     initialRestoredSession ? 'lobby' : 'landing'
   );
-  const [studentGateOpen, setStudentGateOpen] = useState(false);
-  const [adminLoginOpen, setAdminLoginOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authInitialRole, setAuthInitialRole] = useState<AuthModalRole>('student');
   const [viewingMaterial, setViewingMaterial] = useState<MaterialItem | null>(null);
 
   const [activeStudent, setActiveStudent] = useState<Student | null>(
@@ -72,6 +71,7 @@ export default function App() {
   const [assignedPkg, setAssignedPkg] = useState<QuestionPackage | null>(
     () => initialRestoredSession?.pkg ?? null
   );
+  const [runPackage, setRunPackage] = useState<QuestionPackage | null>(null);
   const [activeGameMode, setActiveGameMode] = useState<GameMode>('platformer');
   const [isPreviewTest, setIsPreviewTest] = useState(false);
   const [latestResult, setLatestResult] = useState<ExamResult | null>(null);
@@ -148,7 +148,8 @@ export default function App() {
     });
     setActiveStudent(student);
     setAssignedPkg(pkg);
-    setStudentGateOpen(false);
+    setRunPackage(null);
+    setAuthModalOpen(false);
     setIsPreviewTest(false);
     setView('lobby');
     notify('success', `Selamat datang, ${student.name}! Paket ${pkg.code} siap.`);
@@ -165,22 +166,27 @@ export default function App() {
         return;
       }
       setAssignedPkg(pkg);
+      setRunPackage(null);
       setView('lobby');
       return;
     }
-    setStudentGateOpen(true);
+    setAuthInitialRole('student');
+    setAuthModalOpen(true);
   };
 
   const handleStudentLogout = () => {
     storage.saveStudentSession(null);
     setActiveStudent(null);
     setAssignedPkg(null);
+    setRunPackage(null);
     setView('landing');
     notify('info', 'Anda telah logout dari sesi siswa.');
   };
 
-  const handleStartGame = (mode: GameMode) => {
-    if (!activeStudent || !assignedPkg) return;
+  const handleStartGame = (mode: GameMode, overridePackage?: QuestionPackage) => {
+    const targetPkg = overridePackage || assignedPkg;
+    if (!activeStudent || !targetPkg) return;
+    setRunPackage(overridePackage || null);
     setActiveGameMode(mode);
     setIsPreviewTest(false);
     setView('game');
@@ -189,6 +195,7 @@ export default function App() {
   const handleFinishExam = async (result: ExamResult) => {
     const updatedResults = [result, ...results];
     handleSaveResults(updatedResults);
+    setRunPackage(null);
     setLatestResult(result);
     setView('result');
 
@@ -213,14 +220,15 @@ export default function App() {
     if (adminSession) {
       setView('admin');
     } else {
-      setAdminLoginOpen(true);
+      setAuthInitialRole('admin');
+      setAuthModalOpen(true);
     }
   };
 
   const handleAdminLoginSuccess = (session: ActiveAdminSession) => {
     setAdminSession(session);
     storage.saveAdminSession(session);
-    setAdminLoginOpen(false);
+    setAuthModalOpen(false);
     setView('admin');
     notify('success', `Berhasil masuk sebagai ${session.fullName}.`);
   };
@@ -247,6 +255,7 @@ export default function App() {
       absentNo: '00',
     });
     setAssignedPkg(pkg);
+    setRunPackage(null);
     setActiveGameMode(mode);
     setIsPreviewTest(true);
     setView('game');
@@ -272,6 +281,7 @@ export default function App() {
         <StudentLobby
           student={activeStudent}
           assignedPackage={assignedPkg}
+          packages={packages}
           settings={settings}
           materials={materials}
           glossary={glossary}
@@ -282,16 +292,17 @@ export default function App() {
         />
       )}
 
-      {view === 'game' && activeStudent && assignedPkg && (
+      {view === 'game' && activeStudent && (runPackage || assignedPkg) && (
         <GameArena
           student={activeStudent}
-          pkg={assignedPkg}
+          pkg={(runPackage || assignedPkg)!}
           gameMode={activeGameMode}
           settings={settings}
           isPreviewTest={isPreviewTest}
           onFinishExam={handleFinishExam}
           onExitPreview={() => {
             setIsPreviewTest(false);
+            setRunPackage(null);
             const saved = storage.getStudentSession();
             const restored = saved
               ? students.find((s) => s.nis === saved.nis && s.nisn === saved.nisn) ?? null
@@ -340,20 +351,16 @@ export default function App() {
         />
       )}
 
-      {/* Modals */}
-      <StudentGateModal
-        open={studentGateOpen}
+      {/* Unified Auth Modal (Siswa & Guru/Admin) */}
+      <UnifiedAuthModal
+        open={authModalOpen}
+        initialRole={authInitialRole}
         students={students}
-        settings={settings}
-        onClose={() => setStudentGateOpen(false)}
-        onAuthenticated={handleStudentAuthenticated}
-      />
-
-      <AdminLoginModal
-        open={adminLoginOpen}
         accounts={accounts}
-        onClose={() => setAdminLoginOpen(false)}
-        onLoginSuccess={handleAdminLoginSuccess}
+        settings={settings}
+        onClose={() => setAuthModalOpen(false)}
+        onStudentAuthenticated={handleStudentAuthenticated}
+        onAdminLoginSuccess={handleAdminLoginSuccess}
       />
 
       {viewingMaterial && (

@@ -2,17 +2,25 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   CheckCircle2,
+  Clock,
   FileCheck2,
   Layers,
   Lock,
+  Medal,
   Menu,
   MessageCircle,
+  Play,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import heroStorybookImg from '../assets/images/hero_nusaquest_storybook_1796152363726.jpg';
+import featuredIslandImg from '../assets/images/featured_nusaquest_island_1796152363972.jpg';
+import librarySosioXImg from '../assets/images/library_sosiologi_x_1796152363907.jpg';
+import librarySosioXiImg from '../assets/images/library_sosiologi_xi_1796152365192.jpg';
+import arenaPlatformerImg from '../assets/images/arena_platformer_tile_1796152364426.jpg';
+import arenaSlingshotImg from '../assets/images/arena_slingshot_tile_1796152365042.jpg';
 import {
   ActiveAdminSession,
   ExamSettings,
@@ -23,14 +31,17 @@ import {
   TargetClass,
 } from '../types';
 import { isWithinSchedule } from '../utils/security';
-import { HeroIllustration } from './HeroIllustration';
 import {
-  BiomeScene,
-  VoxelCabinScene,
-  VoxelGrassLogo,
-  VoxelPanoramaBanner,
-  VoxelPrasastiCardScene,
-} from './VoxelScenes';
+  ArenaDefenseIllustration,
+  ArenaDirectIllustration,
+  ExplorerMascotLeft,
+  MaterialFallbackCover,
+  NusaQuestBookLogo,
+  SignpostMascotRight,
+  TeacherCompanionArt,
+  TopicTileIcon,
+  TopicVariant,
+} from './StorybookArt';
 
 interface LandingPageProps {
   packages: QuestionPackage[];
@@ -44,15 +55,14 @@ interface LandingPageProps {
   onOpenMaterial: (m: MaterialItem) => void;
 }
 
-interface ArenaFeatureCard {
-  id: string;
-  variant: 'platformer' | 'slingshot' | 'defense' | 'library' | 'timer' | 'kkm';
-  kicker: string;
-  title: string;
-  description: string;
-  actionLabel: string;
-  onClick: () => void;
-}
+const SparkleAccent: React.FC = () => (
+  <svg viewBox="0 0 24 24" className="w-5 h-5 text-[#FACC15] shrink-0" aria-hidden="true">
+    <path
+      d="M12 2 L14.4 9.6 L22 12 L14.4 14.4 L12 22 L9.6 14.4 L2 12 L9.6 9.6 Z"
+      fill="currentColor"
+    />
+  </svg>
+);
 
 export const LandingPage: React.FC<LandingPageProps> = ({
   packages,
@@ -68,7 +78,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [gradeFilter, setGradeFilter] = useState<TargetClass>('Semua');
   const [libraryTab, setLibraryTab] = useState<'materi' | 'ringkasan'>('materi');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [carouselOffset, setCarouselOffset] = useState(0);
+  const [materialOffset, setMaterialOffset] = useState(0);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  const markImageFailed = (key: string) => {
+    setFailedImages((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+  };
 
   const activePackagesCount = packages.filter((p) => p.active && p.questions.length > 0).length;
   const schedule = isWithinSchedule(settings);
@@ -83,7 +98,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       ? glossary
       : glossary.filter((g) => g.targetGrade === gradeFilter || g.targetGrade === 'Semua');
 
-  const adminNavLabel = adminSession ? 'Panel Admin' : 'Portal Guru';
+  const maxMatOffset = Math.max(0, filteredMaterials.length - 4);
+  const safeMatOffset = Math.min(materialOffset, maxMatOffset);
+  const visibleMaterials =
+    filteredMaterials.length > 4
+      ? filteredMaterials.slice(safeMatOffset, safeMatOffset + 4)
+      : filteredMaterials;
+
+  const adminNavLabel = adminSession ? 'Panel Admin' : 'Untuk Guru';
   const adminButtonLabel = adminSession
     ? adminSession.role === 'superadmin'
       ? 'Panel Super Admin'
@@ -91,13 +113,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     : 'Login Guru / Admin';
 
   const studentFirstName = studentSession ? studentSession.name.split(' ')[0] : '';
-  const studentGateTopLabel = studentSession ? `Lobi (${studentFirstName})` : 'Gerbang Ujian';
+  const topPrimaryLabel = studentSession
+    ? `Lobi (${studentFirstName})`
+    : adminSession
+    ? 'Panel Admin'
+    : 'Login Siswa / Guru';
+  const topPrimaryAction = studentSession
+    ? onOpenStudentGate
+    : adminSession
+    ? onOpenAdminLoginOrDashboard
+    : onOpenStudentGate;
   const studentGateHeroLabel = studentSession
     ? `Lanjut ke Lobi (${studentFirstName})`
-    : 'Masuk Gerbang Ujian';
+    : 'Mulai Jelajahi';
   const studentGateMobileLabel = studentSession
     ? `Masuk Lobi (${studentFirstName})`
-    : 'Masuk Gerbang Ujian (NIS/NISN)';
+    : 'Login Siswa / Guru / Admin';
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -105,146 +136,180 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const arenaCards: ArenaFeatureCard[] = [
+  const handleSelectGradeFilter = (next: TargetClass) => {
+    setGradeFilter(next);
+    setMaterialOffset(0);
+  };
+
+  const topicTiles: {
+    id: string;
+    variant: TopicVariant;
+    label: string;
+    onClick: () => void;
+  }[] = [
     {
-      id: 'arena-platformer',
-      variant: 'platformer',
-      kicker: 'Rekomendasi Kelas X · Platformer',
-      title: 'Ekspedisi Rimba',
-      description:
-        'Lompati pijakan bukit Nusantara, kumpulkan permata, dan sundul Kotak Prasasti untuk membuka soal HOTS.',
-      actionLabel: 'Masuk Arena',
-      onClick: onOpenStudentGate,
-    },
-    {
-      id: 'arena-slingshot',
-      variant: 'slingshot',
-      kicker: 'Rekomendasi Kelas XI · Slingshot',
-      title: 'Ketapel Prasasti',
-      description:
-        'Tarik ketapel ekspedisi, atur sudut tembak, dan hancurkan menara target untuk memicu soal TKA.',
-      actionLabel: 'Masuk Arena',
-      onClick: onOpenStudentGate,
-    },
-    {
-      id: 'arena-defense',
-      variant: 'defense',
-      kicker: 'Rekomendasi Kelas XII · Lane Defense',
-      title: 'Benteng Cendekia',
-      description:
-        'Pasang penjaga di tiga jalur pertahanan dan jawab soal analitis untuk mengisi energi menara.',
-      actionLabel: 'Masuk Arena',
-      onClick: onOpenStudentGate,
-    },
-    {
-      id: 'feat-materi',
-      variant: 'library',
-      kicker: 'Pustaka Belajar · Dual-Mode',
-      title: 'Materi & Kisi-Kisi',
-      description:
-        'Tinjau ringkasan akordeon interaktif, dokumen asli, dan peta indikator kognitif Level C4–C6.',
-      actionLabel: 'Buka Pustaka',
+      id: 'topic-x',
+      variant: 'sosio-x',
+      label: 'Sosiologi X',
       onClick: () => {
         setLibraryTab('materi');
+        handleSelectGradeFilter('X');
         scrollToSection('pustaka');
       },
     },
     {
-      id: 'feat-timer',
-      variant: 'timer',
-      kicker: 'Kartu Ringkasan · Glosarium',
-      title: 'Konsep Kunci & Waktu',
-      description:
-        'Pahami kiat cepat membedah stimulus soal disertai timer ujian real-time yang terkontrol.',
-      actionLabel: 'Lihat Ringkasan',
+      id: 'topic-xi',
+      variant: 'sosio-xi',
+      label: 'Sosiologi XI',
+      onClick: () => {
+        setLibraryTab('materi');
+        handleSelectGradeFilter('XI');
+        scrollToSection('pustaka');
+      },
+    },
+    {
+      id: 'topic-kisi',
+      variant: 'kisi',
+      label: 'Kisi-Kisi HOTS',
+      onClick: () => {
+        setLibraryTab('materi');
+        handleSelectGradeFilter('Semua');
+        scrollToSection('pustaka');
+      },
+    },
+    {
+      id: 'topic-ringkasan',
+      variant: 'summary',
+      label: 'Kartu Ringkasan',
       onClick: () => {
         setLibraryTab('ringkasan');
+        handleSelectGradeFilter('Semua');
         scrollToSection('pustaka');
       },
     },
     {
-      id: 'feat-kkm',
-      variant: 'kkm',
-      kicker: 'Evaluasi · Standar KKM 75',
-      title: 'Laporan & Pembahasan',
-      description:
-        'Dapatkan skor otomatis, status ketuntasan KKM 75, serta pembahasan lengkap setiap butir soal.',
-      actionLabel: 'Cek Gerbang Ujian',
+      id: 'topic-arena',
+      variant: 'arena',
+      label: 'Arena Game',
+      onClick: () => scrollToSection('arena'),
+    },
+    {
+      id: 'topic-direct',
+      variant: 'direct',
+      label: 'Mode Fokus',
       onClick: onOpenStudentGate,
     },
   ];
 
-  const maxOffset = arenaCards.length - 4; // 0, 1, 2
-  const visibleCards = arenaCards.slice(carouselOffset, carouselOffset + 4);
+  const arenaItems = [
+    {
+      id: 'arena-platformer',
+      title: 'Ekspedisi Rimba',
+      subtitle: 'Platformer · Kelas X',
+      imgSrc: arenaPlatformerImg,
+      imgKey: 'arena-platformer',
+      fallbackBg: 'from-[#A7F3D0] to-[#34D399]',
+    },
+    {
+      id: 'arena-slingshot',
+      title: 'Ketapel Prasasti',
+      subtitle: 'Slingshot · Kelas XI',
+      imgSrc: arenaSlingshotImg,
+      imgKey: 'arena-slingshot',
+      fallbackBg: 'from-[#BAE6FD] to-[#7DD3FC]',
+    },
+    {
+      id: 'arena-defense',
+      title: 'Benteng Cendekia',
+      subtitle: 'Lane Defense · Kelas XII',
+      svgElement: <ArenaDefenseIllustration />,
+    },
+    {
+      id: 'arena-direct',
+      title: 'Mode Fokus',
+      subtitle: 'Tanpa Game · Semua Kelas',
+      svgElement: <ArenaDirectIllustration />,
+    },
+  ];
 
-  const handlePrevSlide = () => {
-    setCarouselOffset((prev) => (prev <= 0 ? maxOffset : prev - 1));
-  };
-
-  const handleNextSlide = () => {
-    setCarouselOffset((prev) => (prev >= maxOffset ? 0 : prev + 1));
+  const getMaterialImage = (mat: MaterialItem): { src?: string; key: string } => {
+    if (mat.id === 'mat-x-1' || mat.targetGrade === 'X') {
+      return { src: librarySosioXImg, key: `mat-img-${mat.id}` };
+    }
+    if (mat.id === 'mat-xi-1' || mat.targetGrade === 'XI') {
+      return { src: librarySosioXiImg, key: `mat-img-${mat.id}` };
+    }
+    return { key: `mat-img-${mat.id}` };
   };
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] text-[#1B4332]">
+    <div className="min-h-screen bg-white text-[#134E4A] flex flex-col">
       {/* Top Bar (Strict 3-Zone Contract) */}
-      <header className="sticky top-0 z-40 bg-[#F9FAFB]/95 backdrop-blur-sm border-b border-[#E5E3DC]">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#E5F2F3]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <a
             href="#top"
-            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5C9B47] rounded-lg"
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0D9488] rounded-lg"
           >
-            <VoxelGrassLogo className="w-8 h-8 shrink-0" />
-            <span className="font-sans font-bold text-lg tracking-tight text-[#1E2923]">
-              NusaQuest
+            <NusaQuestBookLogo className="w-8 h-8 shrink-0" />
+            <span className="font-display font-bold text-xl tracking-tight text-[#1D4ED8]">
+              Nusa<span className="text-[#0D9488]">Quest</span>
             </span>
           </a>
 
           {/* Zone 2: Clean Single-Line Nav Links */}
-          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#37413C]">
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-semibold text-[#335C58]">
             <a
-              href="#aktivitas"
-              className="hover:text-[#5C9B47] transition-colors whitespace-nowrap shrink-0"
+              href="#top"
+              className="hover:text-[#0D9488] transition-colors whitespace-nowrap shrink-0"
             >
-              Aktivitas
+              Beranda
+            </a>
+            <a
+              href="#topik"
+              className="hover:text-[#0D9488] transition-colors whitespace-nowrap shrink-0"
+            >
+              Topik
             </a>
             <a
               href="#pustaka"
-              className="hover:text-[#5C9B47] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#0D9488] transition-colors whitespace-nowrap shrink-0"
             >
               Pustaka
             </a>
             <a
-              href="#jadwal-status"
-              className="hover:text-[#5C9B47] transition-colors whitespace-nowrap shrink-0"
+              href="#arena"
+              className="hover:text-[#0D9488] transition-colors whitespace-nowrap shrink-0"
             >
-              Jadwal
+              Arena
             </a>
-            <a
-              href="#untuk-guru"
-              className="hover:text-[#5C9B47] transition-colors whitespace-nowrap shrink-0"
-            >
-              Untuk Guru
-            </a>
-            <button
-              type="button"
-              onClick={onOpenAdminLoginOrDashboard}
-              className="hover:text-[#5C9B47] transition-colors whitespace-nowrap shrink-0"
-            >
-              {adminNavLabel}
-            </button>
+            {adminSession ? (
+              <button
+                type="button"
+                onClick={onOpenAdminLoginOrDashboard}
+                className="hover:text-[#0D9488] transition-colors whitespace-nowrap shrink-0"
+              >
+                {adminNavLabel}
+              </button>
+            ) : (
+              <a
+                href="#untuk-guru"
+                className="hover:text-[#0D9488] transition-colors whitespace-nowrap shrink-0"
+              >
+                {adminNavLabel}
+              </a>
+            )}
           </nav>
 
-          {/* Zone 3: Single Primary Action */}
+          {/* Zone 3: Single Unified Login / Portal Action */}
           <div className="hidden sm:flex items-center shrink-0">
             <button
               type="button"
-              onClick={onOpenStudentGate}
-              className="px-5 py-2.5 text-xs sm:text-sm font-semibold rounded-full bg-[#5C9B47] hover:bg-[#4B8238] text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
+              onClick={topPrimaryAction}
+              className="px-5 py-2 text-xs sm:text-sm font-bold rounded-full bg-[#FACC15] hover:bg-[#F59E0B] text-[#134E4A] transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
-              {studentGateTopLabel}
-              <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+              {topPrimaryLabel}
             </button>
           </div>
 
@@ -253,7 +318,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             type="button"
             onClick={() => setMobileMenuOpen((o) => !o)}
             aria-label="Buka menu navigasi"
-            className="lg:hidden p-2 rounded-lg border border-[#DCD9CF] bg-white text-[#1E2923]"
+            className="lg:hidden p-2 rounded-lg border border-[#D4E9EC] bg-white text-[#134E4A]"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -261,373 +326,264 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-[#E5E3DC] bg-white px-4 py-4 space-y-3">
-            <div className="grid grid-cols-2 gap-2 text-sm font-medium text-[#1E2923]">
+          <div className="lg:hidden border-t border-[#E5F2F3] bg-white px-4 py-4 space-y-3">
+            <div className="grid grid-cols-2 gap-2 text-sm font-semibold text-[#134E4A]">
               <button
                 type="button"
-                onClick={() => scrollToSection('aktivitas')}
-                className="p-2.5 text-left rounded-lg hover:bg-[#F3F4F1]"
+                onClick={() => scrollToSection('topik')}
+                className="p-2.5 text-left rounded-xl hover:bg-[#EFFAFC]"
               >
-                Aktivitas
+                Jelajahi Topik
               </button>
               <button
                 type="button"
                 onClick={() => scrollToSection('pustaka')}
-                className="p-2.5 text-left rounded-lg hover:bg-[#F3F4F1]"
+                className="p-2.5 text-left rounded-xl hover:bg-[#EFFAFC]"
               >
                 Pustaka Materi
               </button>
               <button
                 type="button"
-                onClick={() => scrollToSection('jadwal-status')}
-                className="p-2.5 text-left rounded-lg hover:bg-[#F3F4F1]"
+                onClick={() => scrollToSection('arena')}
+                className="p-2.5 text-left rounded-xl hover:bg-[#EFFAFC]"
               >
-                Jadwal & Durasi
+                Bermain &amp; Belajar
               </button>
               <button
                 type="button"
                 onClick={() => scrollToSection('untuk-guru')}
-                className="p-2.5 text-left rounded-lg hover:bg-[#F3F4F1]"
+                className="p-2.5 text-left rounded-xl hover:bg-[#EFFAFC]"
               >
                 Untuk Guru
               </button>
             </div>
-            <div className="flex flex-col gap-2 pt-2 border-t border-[#E5E3DC]">
+            <div className="flex flex-col gap-2 pt-2 border-t border-[#E5F2F3]">
               <button
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
                   onOpenStudentGate();
                 }}
-                className="w-full py-2.5 rounded-full bg-[#5C9B47] text-white font-semibold text-sm"
+                className="w-full py-2.5 rounded-full bg-[#FACC15] text-[#134E4A] font-bold text-sm"
               >
                 {studentGateMobileLabel}
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenAdminLoginOrDashboard();
-                }}
-                className="w-full py-2.5 rounded-full border border-[#DCD9CF] bg-white text-[#1E2923] font-semibold text-sm"
-              >
-                {adminButtonLabel}
-              </button>
+              {adminSession && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAdminLoginOrDashboard();
+                  }}
+                  className="w-full py-2.5 rounded-full border border-[#D4E9EC] bg-white text-[#134E4A] font-semibold text-sm"
+                >
+                  {adminButtonLabel}
+                </button>
+              )}
             </div>
           </div>
         )}
       </header>
 
-      <main id="top">
-        {/* Hero Diorama Section */}
-        <section className="relative overflow-hidden bg-[#F9FAFB]">
-          {/* Desktop Full-Bleed Voxel Landscape on Right */}
-          <div className="hidden lg:block absolute inset-0 pointer-events-none">
-            <HeroIllustration />
-          </div>
+      <main id="top" className="flex-1">
+        {/* Hero Banner (Storybook Illustrated Sky World) */}
+        <section className="relative overflow-hidden bg-gradient-to-b from-[#BAE6FD] via-[#E0F2FE] to-[#EFFAFC]">
+          {/* Background Illustration */}
+          <div className="relative min-h-[470px] sm:min-h-[540px] lg:min-h-[590px] flex flex-col items-center justify-start pt-8 sm:pt-12 pb-24 px-4">
+            {!failedImages['hero'] ? (
+              <img
+                src={heroStorybookImg}
+                alt="Ilustrasi penjelajah pelajar Nusantara memandang kepulauan pustaka langit"
+                referrerPolicy="no-referrer"
+                onError={() => markImageFailed('hero')}
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+            ) : (
+              <div className="absolute inset-0 bg-gradient-to-b from-[#7DD3FC] via-[#BAE6FD] to-[#D1FAE5]" />
+            )}
 
-          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-20 sm:pt-14 sm:pb-24 lg:py-24">
-            <div className="max-w-xl space-y-6">
-              <div className="text-xs sm:text-sm font-semibold tracking-wide text-[#5C665E]">
+            {/* Measured Sky Light Scrim for High-Contrast Centered Headline */}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(ellipse 68% 58% at 50% 24%, rgba(255,255,255,0.88) 0%, rgba(236,250,255,0.72) 48%, rgba(255,255,255,0.06) 85%)',
+              }}
+            />
+
+            {/* Centered Upper Hero Typography & Primary CTA */}
+            <div className="relative z-10 max-w-2xl mx-auto text-center space-y-3.5">
+              <div className="text-xs sm:text-sm font-semibold text-[#0F766E]">
                 Portal Ujian TKA HOTS · SMA Kelas X, XI &amp; XII
               </div>
 
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-[58px] font-bold leading-[1.06] tracking-tight text-[#1E2923] [text-wrap:balance]">
-                <span className="block">Belajar</span>
-                <span className="block">Bermain</span>
-                <span className="inline-flex items-center gap-2.5 text-[#5C9B47]">
-                  Taklukkan TKA
-                  <svg
-                    viewBox="0 0 28 24"
-                    className="w-7 h-7 sm:w-8 sm:h-8 shrink-0 -mt-3"
-                    aria-hidden="true"
-                  >
-                    <rect x="4" y="10" width="8" height="8" fill="#6BAF5D" />
-                    <rect x="12" y="4" width="8" height="8" fill="#84CC16" />
-                    <rect x="14" y="14" width="8" height="6" fill="#4D8B31" />
-                  </svg>
+              <h1 className="font-display text-4xl sm:text-5xl lg:text-[58px] font-bold leading-[1.08] tracking-tight [text-wrap:balance]">
+                <span className="block text-[#1D4ED8] drop-shadow-[0_2px_8px_rgba(255,255,255,0.9)]">
+                  Raih Prestasi
+                </span>
+                <span className="block text-[#0F766E] drop-shadow-[0_2px_8px_rgba(255,255,255,0.9)]">
+                  Lewat Petualangan
                 </span>
               </h1>
 
-              <p className="text-base text-[#3F4A43] leading-relaxed max-w-md">
-                Platform pembelajaran interaktif dan simulasi ujian berbasis NIS/NISN dengan paket
-                soal anti-contek serta tiga arena petualangan Nusantara.
+              <p className="text-sm sm:text-base font-medium text-[#134E4A] max-w-md mx-auto leading-relaxed">
+                Dunia belajar interaktif dan simulasi ujian berbasis NIS/NISN yang terasa seperti
+                ekspedisi seru!
               </p>
 
-              <div className="flex flex-wrap items-center gap-4 pt-1">
+              <div className="pt-2">
                 <button
                   type="button"
                   onClick={onOpenStudentGate}
-                  className="px-6 py-3 rounded-full bg-[#5C9B47] hover:bg-[#4B8238] text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors shadow-xs whitespace-nowrap shrink-0"
+                  className="px-8 py-3 rounded-full bg-[#FACC15] hover:bg-[#F59E0B] text-[#134E4A] font-display font-bold text-base inline-flex items-center gap-2 transition-transform hover:scale-[1.02] shadow-md whitespace-nowrap"
                 >
                   {studentGateHeroLabel}
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => scrollToSection('pustaka')}
-                  className="inline-flex items-center gap-2.5 text-sm font-semibold text-[#1E2923] hover:text-[#5C9B47] transition-colors whitespace-nowrap shrink-0 group"
-                >
-                  <span className="w-10 h-10 rounded-full border border-[#C9C5B9] group-hover:border-[#5C9B47] bg-white flex items-center justify-center transition-colors">
-                    <BookOpen className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  Jelajahi Pustaka
                 </button>
               </div>
             </div>
-
-            {/* Mobile/Tablet Hero Illustration Frame */}
-            <div className="mt-8 lg:hidden rounded-3xl overflow-hidden border border-[#E5E3DC] shadow-sm">
-              <HeroIllustration />
-            </div>
           </div>
 
-          {/* Gentle Organic Wave Divider */}
-          <div className="hidden lg:block relative z-10 -mt-12 pointer-events-none">
+          {/* Gentle Cloud Wave Divider */}
+          <div className="relative z-10 -mt-12 pointer-events-none">
             <svg
-              viewBox="0 0 1440 72"
+              viewBox="0 0 1440 70"
               preserveAspectRatio="none"
-              className="w-full h-14 block"
+              className="w-full h-12 sm:h-14 block"
               aria-hidden="true"
             >
               <path
-                d="M0,44 C320,8 680,68 1040,36 C1230,18 1360,26 1440,34 L1440,72 L0,72 Z"
-                fill="#F9FAFB"
+                d="M0,44 C260,12 520,60 760,34 C1020,8 1260,48 1440,26 L1440,70 L0,70 Z"
+                fill="#EBF9FB"
               />
             </svg>
           </div>
         </section>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-20 space-y-20">
-          {/* Section 2: Overlapping Collage + Tentang Ekspedisi & Live Status */}
-          <section className="pt-4 lg:pt-2 space-y-10">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-              {/* Left Overlapping Voxel Cards */}
-              <div className="lg:col-span-6 relative">
-                <div className="relative max-w-lg mx-auto lg:mx-0 pb-8 pr-4 sm:pr-8">
-                  <div className="rounded-3xl overflow-hidden border-4 border-white shadow-md aspect-[16/10] bg-[#E7F3FF]">
-                    <VoxelCabinScene />
-                  </div>
-                  {/* Overlapping Bottom-Right Card */}
-                  <div className="w-36 sm:w-44 aspect-square rounded-2xl overflow-hidden border-4 border-white shadow-lg bg-[#A7F3D0] -mt-20 sm:-mt-24 ml-auto relative z-10">
-                    <VoxelPrasastiCardScene />
-                  </div>
-                </div>
+        {/* Floating White Live Status Strip (Overlapping Hero / Topics Boundary) */}
+        <div className="bg-[#EBF9FB] pb-4 px-4 sm:px-6">
+          <section
+            id="jadwal-status"
+            aria-label="Ringkasan Status Live Ujian"
+            className="relative z-20 -mt-11 sm:-mt-12 max-w-5xl mx-auto bg-white rounded-2xl sm:rounded-full shadow-lg border border-[#DCEFF2] px-5 py-3.5 sm:px-8 sm:py-4"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-2 items-center divide-y sm:divide-y-0 sm:divide-x divide-[#E6F2F3]">
+              <div className="flex items-center gap-2.5 sm:justify-center sm:pr-3">
+                <Layers className="w-5 h-5 text-[#16A34A] shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-semibold text-[#1E3A3A] tabular-nums whitespace-nowrap">
+                  {activePackagesCount} Paket Aktif Anti-Contek
+                </span>
               </div>
 
-              {/* Right Copy + Pickaxe Graphic */}
-              <div className="lg:col-span-6 relative space-y-4">
-                <div className="text-xs font-semibold tracking-wider text-[#5C665E]">
-                  Tentang Ekspedisi TKA
-                </div>
-                <h2 className="font-display text-3xl sm:text-4xl font-bold leading-tight text-[#1E2923] [text-wrap:balance]">
-                  Satu Portal, Tiga Arena
-                </h2>
-                <p className="text-sm sm:text-base text-[#4B554E] leading-relaxed max-w-lg">
-                  Setiap siswa masuk menggunakan NIS dan NISN untuk membuka Lobi Persiapan otomatis
-                  berisi materi Dual-Mode, kisi-kisi HOTS C4–C6, dan paket soal acak sebelum memulai
-                  pertarungan di kanvas permainan.
-                </p>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={onOpenStudentGate}
-                    className="inline-flex items-center gap-2 text-sm font-semibold text-[#1E2923] border-b border-[#1E2923] pb-0.5 hover:text-[#5C9B47] hover:border-[#5C9B47] transition-colors"
-                  >
-                    Cek Paket &amp; Mulai Ujian
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-
-                {/* Decorative Voxel Pickaxe Illustration on Right Margin */}
-                <svg
-                  viewBox="0 0 80 80"
-                  className="hidden sm:block absolute -right-2 top-6 w-20 h-20 opacity-20 pointer-events-none"
-                  aria-hidden="true"
-                >
-                  <rect x="26" y="12" width="32" height="8" fill="#B57A4E" />
-                  <rect x="50" y="20" width="8" height="24" fill="#B57A4E" />
-                  <rect x="44" y="20" width="8" height="8" fill="#B57A4E" />
-                  <rect x="38" y="26" width="8" height="8" fill="#D99B66" />
-                  <rect x="32" y="32" width="8" height="8" fill="#D99B66" />
-                  <rect x="26" y="38" width="8" height="8" fill="#D99B66" />
-                  <rect x="20" y="44" width="8" height="8" fill="#D99B66" />
-                  <rect x="14" y="50" width="8" height="8" fill="#B57A4E" />
-                </svg>
+              <div className="flex items-center gap-2.5 pt-3 sm:pt-0 sm:justify-center sm:px-3">
+                <Clock className="w-5 h-5 text-[#F59E0B] shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-semibold text-[#1E3A3A] tabular-nums whitespace-nowrap">
+                  Durasi {settings.durationMinutes} Menit
+                </span>
               </div>
-            </div>
 
-            {/* Live Status Strip (#jadwal-status) */}
-            <div
-              id="jadwal-status"
-              aria-label="Ringkasan Status Live Ujian"
-              className="bg-white border border-[#E5E3DC] rounded-2xl p-5 sm:p-6 shadow-xs"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 sm:divide-x divide-[#ECE9E0]">
-                <div className="sm:pr-4">
-                  <div className="text-xs font-medium text-[#5C665E]">Paket Soal Aktif</div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
-                    <span className="font-display text-2xl font-bold tabular-nums text-[#1E2923]">
-                      {activePackagesCount} Paket
-                    </span>
-                    <span className="text-xs text-[#5C665E]">Anti-Contek</span>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2.5 pt-3 lg:pt-0 sm:justify-center sm:px-3">
+                {schedule.allowed ? (
+                  <CheckCircle2 className="w-5 h-5 text-[#0EA5E9] shrink-0" aria-hidden="true" />
+                ) : (
+                  <Lock className="w-5 h-5 text-[#DC2626] shrink-0" aria-hidden="true" />
+                )}
+                <span className="text-xs sm:text-sm font-semibold text-[#1E3A3A] whitespace-nowrap">
+                  {settings.scheduleEnabled
+                    ? `${settings.startTime}–${settings.endTime}`
+                    : 'Akses 24 Jam'}{' '}
+                  ({schedule.allowed ? 'Terbuka' : 'Terkunci'})
+                </span>
+              </div>
 
-                <div className="pt-4 sm:pt-0 sm:px-4">
-                  <div className="text-xs font-medium text-[#5C665E]">Durasi Pengerjaan</div>
-                  <div className="mt-1.5 flex items-baseline gap-2">
-                    <span className="font-display text-2xl font-bold tabular-nums text-[#1E2923]">
-                      {settings.durationMinutes} Menit
-                    </span>
-                    <span className="text-xs text-[#5C665E]">Hitung Mundur</span>
-                  </div>
-                </div>
-
-                <div className="pt-4 lg:pt-0 sm:pr-4 lg:px-4">
-                  <div className="text-xs font-medium text-[#5C665E]">Jadwal Akses Gerbang</div>
-                  <div className="mt-1.5 font-display text-lg font-bold text-[#1E2923]">
-                    {settings.scheduleEnabled
-                      ? `${settings.startTime} – ${settings.endTime}`
-                      : 'Bebas (24 Jam)'}
-                  </div>
-                  <div
-                    className={`mt-1 inline-flex items-center gap-1.5 text-xs font-semibold ${
-                      schedule.allowed ? 'text-[#4D8B31]' : 'text-red-700'
-                    }`}
-                  >
-                    {schedule.allowed ? (
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    ) : (
-                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                    )}
-                    <span>{schedule.allowed ? 'Gerbang Terbuka' : 'Gerbang Terkunci'}</span>
-                  </div>
-                </div>
-
-                <div className="pt-4 lg:pt-0 lg:pl-4">
-                  <div className="text-xs font-medium text-[#5C665E]">Mode Game Diizinkan</div>
-                  <div className="mt-1.5 font-display text-lg font-bold text-[#1E2923]">
-                    {settings.gamePolicy === 'free'
-                      ? 'Bebas Pilih (3 Arena)'
-                      : 'Kunci Sesuai Jenjang'}
-                  </div>
-                  <div className="text-xs text-[#5C665E] mt-1">
-                    Platformer · Ketapel · Benteng
-                  </div>
-                </div>
+              <div className="flex items-center gap-2.5 pt-3 lg:pt-0 sm:justify-center sm:pl-3">
+                <Medal className="w-5 h-5 text-[#EC4899] shrink-0" aria-hidden="true" />
+                <span className="text-xs sm:text-sm font-semibold text-[#1E3A3A] tabular-nums whitespace-nowrap">
+                  Target KKM 75
+                </span>
               </div>
             </div>
           </section>
+        </div>
 
-          {/* Section 3: Featured Arenas & Quick Activities (4-Card Carousel with Pagination) */}
-          <section id="aktivitas" className="space-y-8">
-            <div className="flex items-center gap-4">
-              <div className="h-px flex-1 bg-[#E5E3DC]" />
-              <h2 className="font-sans text-xs sm:text-sm font-bold tracking-[0.2em] uppercase text-[#37413C] whitespace-nowrap">
-                Arena &amp; Fitur Utama
+        {/* Section 2: Jelajahi Topik (Soft Ice-Cyan Band with Flanking Mascots) */}
+        <section id="topik" className="relative bg-[#EBF9FB] pt-10 pb-14 overflow-hidden">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 relative">
+            {/* Flanking Storybook Mascots on Wide Desktop */}
+            <div className="hidden xl:block absolute -left-8 bottom-0 pointer-events-none">
+              <ExplorerMascotLeft className="w-32 h-36" />
+            </div>
+            <div className="hidden xl:block absolute -right-8 bottom-0 pointer-events-none">
+              <SignpostMascotRight className="w-32 h-36" />
+            </div>
+
+            <div className="flex items-center justify-center gap-3 mb-8">
+              <SparkleAccent />
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0F766E] text-center">
+                Jelajahi Topik
               </h2>
-              <div className="h-px flex-1 bg-[#E5E3DC]" />
+              <SparkleAccent />
             </div>
 
-            <div className="relative">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {visibleCards.map((card) => (
-                  <button
-                    key={card.id}
-                    type="button"
-                    onClick={card.onClick}
-                    className="group text-left bg-white border border-[#E5E3DC] hover:border-[#6BAF5D] rounded-2xl overflow-hidden transition-colors flex flex-col justify-between shadow-xs"
-                  >
-                    <div>
-                      <div className="aspect-[16/10] w-full overflow-hidden bg-[#E7F3FF]">
-                        <div className="w-full h-full transition-transform duration-300 group-hover:scale-105">
-                          <BiomeScene variant={card.variant} />
-                        </div>
-                      </div>
-                      <div className="p-4 space-y-1.5">
-                        <div className="text-xs font-medium text-[#5C665E]">{card.kicker}</div>
-                        <h3 className="font-sans text-base font-bold text-[#1E2923] group-hover:text-[#4D8B31] transition-colors">
-                          {card.title}
-                        </h3>
-                        <p className="text-xs text-[#4B554E] leading-relaxed">{card.description}</p>
-                      </div>
-                    </div>
-                    <div className="px-4 pb-4 pt-2 flex items-center justify-between text-xs font-semibold text-[#4D8B31]">
-                      <span>{card.actionLabel}</span>
-                      <ArrowRight
-                        className="w-4 h-4 transition-transform group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              {/* Carousel Navigation & Indicator Dots */}
-              <div className="mt-6 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-2">
-                  {[0, 1, 2].map((dot) => (
-                    <button
-                      key={dot}
-                      type="button"
-                      onClick={() => setCarouselOffset(dot)}
-                      aria-label={`Tampilkan kelompok fitur ${dot + 1}`}
-                      className={`h-2.5 rounded-full transition-all ${
-                        carouselOffset === dot
-                          ? 'w-7 bg-[#5C9B47]'
-                          : 'w-2.5 bg-[#D4D2C9] hover:bg-[#9CA39B]'
-                      }`}
-                    />
-                  ))}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handlePrevSlide}
-                    aria-label="Fitur sebelumnya"
-                    className="w-10 h-10 rounded-full border border-[#D4D2C9] bg-white hover:border-[#5C9B47] text-[#1E2923] flex items-center justify-center transition-colors shadow-xs"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNextSlide}
-                    aria-label="Fitur berikutnya"
-                    className="w-10 h-10 rounded-full border border-[#D4D2C9] bg-white hover:border-[#5C9B47] text-[#1E2923] flex items-center justify-center transition-colors shadow-xs"
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+            <div className="max-w-4xl mx-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+              {topicTiles.map((tile) => (
+                <button
+                  key={tile.id}
+                  type="button"
+                  onClick={tile.onClick}
+                  className="group bg-white rounded-2xl p-3.5 border border-[#D8EFF3] shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all flex flex-col items-center gap-2.5 text-center"
+                >
+                  <div className="transition-transform group-hover:scale-105">
+                    <TopicTileIcon variant={tile.variant} />
+                  </div>
+                  <span className="text-xs sm:text-sm font-bold text-[#134E4A] whitespace-nowrap">
+                    {tile.label}
+                  </span>
+                </button>
+              ))}
             </div>
-          </section>
+          </div>
 
-          {/* Section 4: Pustaka Petualang */}
-          <section id="pustaka" className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-              <div>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1E2923]">
-                  Pustaka Petualang
-                </h2>
-                <p className="text-sm text-[#4B554E] mt-1">
-                  Pilih jenjang kelas untuk meninjau materi, kisi-kisi, atau kartu ringkasan sebelum
-                  masuk arena ujian.
-                </p>
+          {/* Wave Transition into White Library Band */}
+          <div className="mt-10 -mb-14 pointer-events-none">
+            <svg
+              viewBox="0 0 1440 52"
+              preserveAspectRatio="none"
+              className="w-full h-10 block"
+              aria-hidden="true"
+            >
+              <path
+                d="M0,24 C360,52 1080,0 1440,28 L1440,52 L0,52 Z"
+                fill="#FFFFFF"
+              />
+            </svg>
+          </div>
+        </section>
+
+        {/* Section 3: Pustaka & Modul Pilihan (White Band - Matching Magical Stories) */}
+        <section id="pustaka" className="bg-white py-14">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <SparkleAccent />
+                <div>
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1D4ED8]">
+                    Pustaka &amp; Modul Pilihan
+                  </h2>
+                  <p className="text-sm text-[#4B6B68] mt-0.5">
+                    Pelajari materi PDF interaktif, kisi-kisi HOTS C4–C6, dan kartu ringkasan.
+                  </p>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                {/* Segmented Library Type */}
-                <div className="flex items-center gap-1 p-1 bg-[#EAE8DF] rounded-full">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-1 p-1 bg-[#EFFAFC] border border-[#D8EFF3] rounded-full">
                   <button
                     type="button"
                     onClick={() => setLibraryTab('materi')}
-                    className={`px-4 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-4 py-1.5 text-xs font-bold rounded-full transition-colors whitespace-nowrap shrink-0 ${
                       libraryTab === 'materi'
-                        ? 'bg-[#5C9B47] text-white'
-                        : 'text-[#1E2923] hover:bg-white/60'
+                        ? 'bg-[#0D9488] text-white'
+                        : 'text-[#134E4A] hover:bg-white'
                     }`}
                   >
                     Materi &amp; Kisi-Kisi
@@ -635,27 +591,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setLibraryTab('ringkasan')}
-                    className={`px-4 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 ${
+                    className={`px-4 py-1.5 text-xs font-bold rounded-full transition-colors whitespace-nowrap shrink-0 ${
                       libraryTab === 'ringkasan'
-                        ? 'bg-[#5C9B47] text-white'
-                        : 'text-[#1E2923] hover:bg-white/60'
+                        ? 'bg-[#0D9488] text-white'
+                        : 'text-[#134E4A] hover:bg-white'
                     }`}
                   >
                     Kartu Ringkasan
                   </button>
                 </div>
 
-                {/* Segmented Grade Filter */}
-                <div className="flex items-center gap-1 p-1 bg-[#EAE8DF] rounded-full">
+                <div className="flex items-center gap-1 p-1 bg-[#EFFAFC] border border-[#D8EFF3] rounded-full">
                   {(['Semua', 'X', 'XI', 'XII'] as TargetClass[]).map((g) => (
                     <button
                       key={g}
                       type="button"
-                      onClick={() => setGradeFilter(g)}
-                      className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 ${
+                      onClick={() => handleSelectGradeFilter(g)}
+                      className={`px-3.5 py-1.5 text-xs font-bold rounded-full transition-colors whitespace-nowrap shrink-0 ${
                         gradeFilter === g
-                          ? 'bg-white text-[#1E2923] shadow-xs'
-                          : 'text-[#4B554E] hover:text-[#1E2923]'
+                          ? 'bg-white text-[#1D4ED8] shadow-xs'
+                          : 'text-[#4B6B68] hover:text-[#134E4A]'
                       }`}
                     >
                       {g === 'Semua' ? 'Semua' : `Kelas ${g}`}
@@ -666,134 +621,475 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             {libraryTab === 'materi' ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {filteredMaterials.map((mat) => (
-                  <article
-                    key={mat.id}
-                    className="bg-white border border-[#E5E3DC] rounded-2xl p-6 flex flex-col justify-between gap-4 shadow-xs"
+              filteredMaterials.length === 0 ? (
+                <div className="p-10 text-center rounded-2xl border border-dashed border-[#CBE6EA] bg-[#F7FCFD] text-sm text-[#4B6B68]">
+                  Belum ada materi untuk jenjang kelas ini. Pilih filter <strong>Semua</strong>{' '}
+                  untuk melihat modul tersedia.
+                </div>
+              ) : (
+                <div className="relative">
+                  <div
+                    className={`grid gap-6 ${
+                      visibleMaterials.length === 1
+                        ? 'grid-cols-1 max-w-xl mx-auto'
+                        : visibleMaterials.length === 2
+                        ? 'grid-cols-1 md:grid-cols-2'
+                        : visibleMaterials.length === 3
+                        ? 'grid-cols-1 md:grid-cols-3'
+                        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
+                    }`}
                   >
-                    <div className="space-y-2.5">
-                      <div className="text-xs font-medium text-[#5C665E]">
-                        {mat.subject} · Target: Kelas {mat.targetGrade}
-                      </div>
-                      <h3 className="font-sans text-lg font-bold text-[#1E2923]">{mat.title}</h3>
-                      <p className="text-sm text-[#4B554E] leading-relaxed">{mat.summary}</p>
-                      {mat.kisiKisi.length > 0 && (
-                        <ul className="pt-2 space-y-1.5 text-xs text-[#2D4739]">
-                          {mat.kisiKisi.slice(0, 2).map((k, idx) => (
-                            <li key={idx} className="flex items-start gap-2">
-                              <FileCheck2 className="w-4 h-4 text-[#B57A4E] shrink-0 mt-0.5" />
-                              <span>{k}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                    <div className="pt-3 border-t border-[#F0EFE9] flex items-center justify-between gap-3">
-                      <span className="text-xs text-[#5C665E] tabular-nums">
-                        Diperbarui {mat.updatedAt}
-                      </span>
+                    {visibleMaterials.map((mat) => {
+                      const cover = getMaterialImage(mat);
+                      const showImg = cover.src && !failedImages[cover.key];
+                      return (
+                        <article
+                          key={mat.id}
+                          className="group bg-white rounded-2xl border border-[#DCEFF2] overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+                        >
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => onOpenMaterial(mat)}
+                              className="block w-full aspect-[4/3] overflow-hidden bg-[#EFFAFC]"
+                            >
+                              {showImg ? (
+                                <img
+                                  src={cover.src}
+                                  alt={mat.title}
+                                  referrerPolicy="no-referrer"
+                                  onError={() => markImageFailed(cover.key)}
+                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                />
+                              ) : (
+                                <MaterialFallbackCover label={`Kelas ${mat.targetGrade}`} />
+                              )}
+                            </button>
+
+                            <div className="p-5 space-y-2">
+                              <div className="text-xs font-medium text-[#4B6B68]">
+                                {mat.subject} · Kelas {mat.targetGrade}
+                              </div>
+                              <h3 className="font-display text-lg font-bold text-[#134E4A] leading-snug">
+                                {mat.title}
+                              </h3>
+                              <p className="text-sm text-[#4B6B68] leading-relaxed line-clamp-3">
+                                {mat.summary}
+                              </p>
+                              {mat.kisiKisi.length > 0 && (
+                                <div className="pt-1 flex items-start gap-2 text-xs text-[#0F766E]">
+                                  <FileCheck2
+                                    className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="line-clamp-2">{mat.kisiKisi[0]}</span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="px-5 pb-5 pt-3 border-t border-[#EFF7F8] flex items-center justify-between gap-3">
+                            <span className="text-xs text-[#64827F] tabular-nums">
+                              Diperbarui {mat.updatedAt}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onOpenMaterial(mat)}
+                              className="px-4 py-2 rounded-full bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                            >
+                              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                              Buka Materi
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+
+                  {filteredMaterials.length > 4 && (
+                    <div className="mt-6 flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => onOpenMaterial(mat)}
-                        className="px-4 py-2 rounded-full bg-[#5C9B47] hover:bg-[#4B8238] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                        onClick={() =>
+                          setMaterialOffset((o) => (o <= 0 ? maxMatOffset : o - 1))
+                        }
+                        aria-label="Materi sebelumnya"
+                        className="w-10 h-10 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white flex items-center justify-center transition-colors shadow-xs"
                       >
-                        Buka Materi &amp; Kisi-Kisi
+                        <ArrowLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMaterialOffset((o) => (o >= maxMatOffset ? 0 : o + 1))
+                        }
+                        aria-label="Materi berikutnya"
+                        className="w-10 h-10 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white flex items-center justify-center transition-colors shadow-xs"
+                      >
+                        <ArrowRight className="w-4 h-4" />
                       </button>
                     </div>
-                  </article>
-                ))}
+                  )}
+                </div>
+              )
+            ) : filteredGlossary.length === 0 ? (
+              <div className="p-10 text-center rounded-2xl border border-dashed border-[#CBE6EA] bg-[#F7FCFD] text-sm text-[#4B6B68]">
+                Belum ada kartu ringkasan untuk jenjang kelas ini.
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredGlossary.map((card) => (
                   <article
                     key={card.id}
-                    className="bg-white border border-[#E5E3DC] rounded-2xl p-5 space-y-2 shadow-xs"
+                    className="bg-[#FAFEFF] border border-[#DCEFF2] rounded-2xl p-5 space-y-2 shadow-xs"
                   >
-                    <div className="text-xs font-semibold text-[#B57A4E]">
+                    <div className="text-xs font-semibold text-[#0D9488]">
                       {card.category} · Kelas {card.targetGrade}
                     </div>
-                    <h3 className="font-sans text-base font-bold text-[#1E2923]">{card.term}</h3>
-                    <p className="text-sm text-[#4B554E] leading-relaxed">{card.definition}</p>
-                    <div className="pt-2 border-t border-[#F0EFE9] text-xs font-medium text-[#1E2923]">
+                    <h3 className="font-display text-lg font-bold text-[#134E4A]">{card.term}</h3>
+                    <p className="text-sm text-[#4B6B68] leading-relaxed">{card.definition}</p>
+                    <div className="pt-2 border-t border-[#E6F3F5] text-xs font-semibold text-[#0F766E]">
                       Kiat Ujian: {card.applicationTip}
                     </div>
                   </article>
                 ))}
               </div>
             )}
-          </section>
+          </div>
+        </section>
 
-          {/* Section 5: Scenic Inspirational Banner */}
-          <section className="relative rounded-3xl overflow-hidden border border-[#E5E3DC] bg-[#E7F3FF] min-h-[210px] flex items-center">
-            <div className="absolute inset-0 pointer-events-none">
-              <VoxelPanoramaBanner />
-            </div>
-            <div className="relative z-10 p-8 sm:p-12 max-w-lg">
-              <blockquote className="font-display text-2xl sm:text-3xl font-bold leading-snug text-[#1E2923]">
-                “Bangun pemahaman kecil menjadi wawasan dunia yang besar.”
-              </blockquote>
-              <div className="mt-2 text-xs font-medium text-[#4B554E]">
-                Ekspedisi Literasi &amp; Penalaran HOTS Nusantara
+        {/* Section 4: Bermain & Belajar (Soft Mint-Cyan Band - Matching Play & Learn) */}
+        <section id="arena" className="bg-[#E5F7F5] py-14">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <SparkleAccent />
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0F766E]">
+                  Bermain &amp; Belajar
+                </h2>
+                <SparkleAccent />
               </div>
-            </div>
-          </section>
 
-          {/* Section 6: Kemitraan Pendidik */}
-          <section
-            id="untuk-guru"
-            className="bg-[#1B4332] text-[#FDF6E3] rounded-3xl p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
-          >
-            <div className="lg:col-span-8 space-y-3">
-              <div className="text-xs font-semibold text-[#D9F99D]">
-                Kemitraan Pendidik &amp; Sekolah Nusantara
-              </div>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold [text-wrap:balance]">
-                Kelola Bank Soal HOTS, Database NIS/NISN, dan Analisis Butir Secara Mandiri
-              </h2>
-              <p className="text-sm sm:text-base text-[#FDF6E3]/85 leading-relaxed max-w-2xl">
-                Guru dapat bergabung GRATIS untuk mengunggah paket soal Excel/CSV, mengatur jadwal
-                &amp; kebijakan mode game per jenjang, memantau rekap nilai KKM 75, hingga
-                menyinkronkan laporan ke Google Sheets.
-              </p>
-              <div className="flex flex-wrap items-center gap-4 pt-2 text-xs text-[#FDF6E3]/80">
-                <span className="inline-flex items-center gap-1.5">
-                  <Layers className="w-4 h-4 text-[#84CC16]" /> Impor Excel &amp; Multi-Paket
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#84CC16]" /> Acak Opsi &amp; Paket
-                  Anti-Contek
-                </span>
-              </div>
-            </div>
-
-            <div className="lg:col-span-4 flex flex-col gap-3">
-              <a
-                href="https://wa.me/6285640748584?text=Halo%20Tim%20NusaQuest%20TKA,%20saya%20guru%20yang%20tertarik%20bergabung%20GRATIS."
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full py-3.5 px-5 rounded-full bg-[#6BAF5D] hover:bg-[#5C9B47] text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="w-5 h-5" />
-                Gabung GRATIS via WhatsApp (085640748584)
-              </a>
               <button
                 type="button"
-                onClick={onOpenAdminLoginOrDashboard}
-                className="w-full py-3 px-5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[#FDF6E3] font-semibold text-sm transition-colors whitespace-nowrap"
+                onClick={onOpenStudentGate}
+                className="px-5 py-2 rounded-full bg-white hover:bg-[#F0FDFA] border border-[#B5E2DF] text-xs sm:text-sm font-bold text-[#0F766E] transition-colors whitespace-nowrap shrink-0"
               >
-                {adminButtonLabel}
+                Masuk Gerbang Ujian
               </button>
             </div>
-          </section>
-        </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {arenaItems.map((item) => {
+                const useImg = item.imgSrc && item.imgKey && !failedImages[item.imgKey];
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={onOpenStudentGate}
+                    className="group bg-white rounded-3xl p-3 border border-[#CBECE9] shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center"
+                  >
+                    <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-[#EFFAFC]">
+                      {useImg ? (
+                        <img
+                          src={item.imgSrc}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          onError={() => item.imgKey && markImageFailed(item.imgKey)}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : item.svgElement ? (
+                        <div className="w-full h-full transition-transform duration-300 group-hover:scale-105">
+                          {item.svgElement}
+                        </div>
+                      ) : (
+                        <div
+                          className={`w-full h-full bg-gradient-to-br ${
+                            item.fallbackBg || 'from-[#BAE6FD] to-[#99F6E4]'
+                          }`}
+                        />
+                      )}
+
+                      <span className="absolute left-1/2 -translate-x-1/2 bottom-3 w-11 h-11 rounded-full bg-[#0D9488] group-hover:bg-[#0F766E] text-white border-2 border-white shadow-md flex items-center justify-center transition-transform group-hover:scale-110">
+                        <Play className="w-5 h-5 fill-white ml-0.5" aria-hidden="true" />
+                      </span>
+                    </div>
+
+                    <div className="pt-3 pb-1.5 px-2">
+                      <h3 className="font-display text-base font-bold text-[#134E4A]">
+                        {item.title}
+                      </h3>
+                      <div className="text-xs text-[#4B6B68] mt-0.5">{item.subtitle}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Section 5: Misi Unggulan (Featured Adventure Banner) */}
+        <section className="bg-white py-14">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-6">
+            <div className="flex items-center justify-center gap-3">
+              <SparkleAccent />
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#1D4ED8] text-center">
+                Misi Unggulan
+              </h2>
+              <SparkleAccent />
+            </div>
+
+            <div className="relative rounded-3xl overflow-hidden border border-[#CBECE9] bg-[#E6FAFC] min-h-[250px] sm:min-h-[290px] flex items-center shadow-sm">
+              {!failedImages['featured'] ? (
+                <img
+                  src={featuredIslandImg}
+                  alt="Kapal ekspedisi udara NusaQuest menjelajahi kepulauan tantangan HOTS"
+                  referrerPolicy="no-referrer"
+                  onError={() => markImageFailed('featured')}
+                  className="absolute inset-0 w-full h-full object-cover object-left"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-r from-[#BAE6FD] to-[#E6FAFC]" />
+              )}
+
+              {/* Scrim to ensure crisp readability on the right side */}
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(230,250,252,0.12) 0%, rgba(230,250,252,0.72) 45%, rgba(239,251,254,0.95) 75%)',
+                }}
+              />
+
+              <div className="relative z-10 ml-auto w-full lg:w-1/2 p-7 sm:p-10 space-y-3.5">
+                <h3 className="font-display text-2xl sm:text-3xl font-bold text-[#0F766E]">
+                  Ekspedisi TKA Nusantara
+                </h3>
+                <p className="text-sm sm:text-base text-[#134E4A] leading-relaxed max-w-md">
+                  Selesaikan 10 soal HOTS Level C4–C6 (minimal 7 benar) di tiap level untuk
+                  membuka pos berikutnya, atau pilih Mode Fokus langsung tanpa game.
+                </p>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={onOpenStudentGate}
+                    className="px-6 py-2.5 rounded-full bg-[#FACC15] hover:bg-[#F59E0B] text-[#134E4A] font-display font-bold text-sm inline-flex items-center gap-2 transition-colors shadow-xs whitespace-nowrap"
+                  >
+                    Mulai Petualangan
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 6: Keunggulan Portal & Kemitraan Pendidik */}
+        <section id="untuk-guru" className="bg-white pt-2 pb-12">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
+            <div className="flex items-center justify-center gap-3">
+              <SparkleAccent />
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0F766E] text-center">
+                Keunggulan Portal Sekolah
+              </h2>
+              <SparkleAccent />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <article className="bg-[#F7FCFD] border border-[#DCEFF2] rounded-2xl p-6 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#0D9488] font-display font-bold text-lg">
+                  <ShieldCheck className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <h3>Paket Acak Anti-Contek</h3>
+                </div>
+                <p className="text-sm text-[#4B6B68] leading-relaxed">
+                  Sistem mendistribusikan paket soal per siswa secara deterministik dari kombinasi
+                  NIS, NISN, dan nomor absen beserta pengacakan opsi.
+                </p>
+              </article>
+
+              <article className="bg-[#F7FCFD] border border-[#DCEFF2] rounded-2xl p-6 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#1D4ED8] font-display font-bold text-lg">
+                  <BookOpen className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <h3>Materi PDF &amp; Dual-Mode</h3>
+                </div>
+                <p className="text-sm text-[#4B6B68] leading-relaxed">
+                  Siswa dapat membaca modul PDF beresolusi tajam atau menelaah ringkasan akordeon
+                  dan tautan Google Drive dalam jendela layar penuh.
+                </p>
+              </article>
+
+              <article className="bg-[#F7FCFD] border border-[#DCEFF2] rounded-2xl p-6 space-y-2.5">
+                <div className="flex items-center gap-2 text-[#D97706] font-display font-bold text-lg">
+                  <Layers className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  <h3>Rekap Excel &amp; KKM 75</h3>
+                </div>
+                <p className="text-sm text-[#4B6B68] leading-relaxed">
+                  Guru dapat mengimpor data 16 kolom siswa dan bank soal Excel, menguji arena, serta
+                  memantau skor KKM 75 hingga ke Google Sheets.
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* Pre-Footer Teacher CTA Sky Band (Matching "Learning on the Go!") */}
+        <section className="relative bg-gradient-to-b from-[#EAF9FC] to-[#D4EFF6] pt-12 pb-8 overflow-hidden">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 relative flex items-center justify-center">
+            <div className="hidden lg:block absolute left-0 -bottom-6 pointer-events-none">
+              <ExplorerMascotLeft className="w-32 h-36" />
+            </div>
+            <div className="hidden lg:block absolute right-0 -bottom-6 pointer-events-none">
+              <TeacherCompanionArt className="w-36 h-36" />
+            </div>
+
+            <div className="text-center max-w-xl mx-auto space-y-4 relative z-10">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#0F766E]">
+                Siap Kelola Ujian di Sekolah Anda?
+              </h2>
+              <p className="text-sm sm:text-base text-[#1E3A3A] leading-relaxed">
+                Guru dapat bergabung GRATIS untuk mengelola bank soal HOTS multi-paket, jadwal
+                gerbang ujian, dan analisis butir soal.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <a
+                  href="https://wa.me/6285640748584?text=Halo%20Tim%20NusaQuest%20TKA,%20saya%20guru%20yang%20tertarik%20bergabung%20GRATIS."
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-6 py-3 rounded-full bg-[#0D9488] hover:bg-[#0F766E] text-white font-bold text-sm inline-flex items-center gap-2 transition-colors shadow-sm whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4" aria-hidden="true" />
+                  Gabung GRATIS (085640748584)
+                </a>
+                <button
+                  type="button"
+                  onClick={onOpenAdminLoginOrDashboard}
+                  className="px-6 py-3 rounded-full bg-[#FACC15] hover:bg-[#F59E0B] text-[#134E4A] font-bold text-sm transition-colors shadow-sm whitespace-nowrap"
+                >
+                  {adminButtonLabel}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="border-t border-[#E5E3DC] bg-white py-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5C665E]">
-          <span>NusaQuest TKA — Portal Pembelajaran &amp; Game Ujian HOTS Nusantara</span>
-          <span>Standar Kelulusan KKM 75 · Penyimpanan Lokal Mandiri</span>
+      {/* Curved Teal-Emerald Footer */}
+      <footer className="bg-[#0F9488] text-white">
+        <div className="bg-[#D4EFF6] -mb-px pointer-events-none">
+          <svg
+            viewBox="0 0 1440 54"
+            preserveAspectRatio="none"
+            className="w-full h-10 sm:h-12 block"
+            aria-hidden="true"
+          >
+            <path
+              d="M0,26 C320,58 720,0 1120,34 C1280,46 1380,32 1440,22 L1440,54 L0,54 Z"
+              fill="#0F9488"
+            />
+          </svg>
+        </div>
+
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-white/20">
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2">
+                <NusaQuestBookLogo className="w-8 h-8 shrink-0" />
+                <span className="font-display text-xl font-bold text-white">NusaQuest TKA</span>
+              </div>
+              <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
+                Portal pembelajaran interaktif dan game ujian HOTS Level C4–C6 bertema ekspedisi
+                Nusantara.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-display font-bold text-sm text-[#FEF08A]">Navigasi</div>
+              <ul className="space-y-1.5 text-xs sm:text-sm text-white/90">
+                <li>
+                  <a href="#top" className="hover:underline">
+                    Beranda
+                  </a>
+                </li>
+                <li>
+                  <a href="#topik" className="hover:underline">
+                    Jelajahi Topik
+                  </a>
+                </li>
+                <li>
+                  <a href="#pustaka" className="hover:underline">
+                    Pustaka Materi
+                  </a>
+                </li>
+                <li>
+                  <a href="#arena" className="hover:underline">
+                    Bermain &amp; Belajar
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-display font-bold text-sm text-[#FEF08A]">Untuk Siswa</div>
+              <ul className="space-y-1.5 text-xs sm:text-sm text-white/90">
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenStudentGate}
+                    className="hover:underline text-left"
+                  >
+                    Masuk Gerbang Ujian (NIS/NISN)
+                  </button>
+                </li>
+                <li>
+                  <a href="#jadwal-status" className="hover:underline">
+                    Jadwal &amp; Durasi Ujian
+                  </a>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLibraryTab('ringkasan');
+                      scrollToSection('pustaka');
+                    }}
+                    className="hover:underline text-left"
+                  >
+                    Kartu Ringkasan Konsep
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <div className="font-display font-bold text-sm text-[#FEF08A]">Untuk Pendidik</div>
+              <ul className="space-y-1.5 text-xs sm:text-sm text-white/90">
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenAdminLoginOrDashboard}
+                    className="hover:underline text-left"
+                  >
+                    {adminButtonLabel}
+                  </button>
+                </li>
+                <li>
+                  <a
+                    href="https://wa.me/6285640748584?text=Halo%20Tim%20NusaQuest%20TKA,%20saya%20guru%20yang%20tertarik%20bergabung%20GRATIS."
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:underline"
+                  >
+                    WhatsApp Mitra: 085640748584
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="pt-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-white/85">
+            <span>NusaQuest TKA — Portal Pembelajaran &amp; Game Ujian HOTS Nusantara</span>
+            <span>Standar Ketuntasan KKM 75 · Penyimpanan Lokal Mandiri</span>
+          </div>
         </div>
       </footer>
     </div>
