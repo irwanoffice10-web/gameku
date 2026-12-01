@@ -8,6 +8,8 @@ import {
   TeacherAccount,
 } from '../types';
 import { simpleHash } from '../utils/security';
+import { SOSIOLOGI_X_PACKAGES } from './sosiologiKelasX';
+import { SOSIOLOGI_XI_PACKAGES } from './sosiologiKelasXI';
 
 export const SEED_STUDENTS: Student[] = [
   {
@@ -434,241 +436,8 @@ export const SEED_GLOSSARY: GlossaryCard[] = [
 ];
 
 export const SEED_PACKAGES: QuestionPackage[] = [
-  {
-    id: 'pkg-a',
-    code: 'PKT-A',
-    title: 'Ekspedisi Nusantara: Literasi Sains & Penalaran Data (Set A)',
-    targetGrade: 'X',
-    active: true,
-    shuffleOptions: true,
-    questionsPerSession: 6,
-    questions: [
-      {
-        id: 'q-a1',
-        type: 'PG',
-        cognitiveLevel: 'C4',
-        topic: 'Ekologi Mangrove & Analisis Data',
-        stimulus:
-          'Sebuah penelitian di Pesisir Demak membandingkan tiga zona rehabilitasi mangrove selama 24 bulan:\n• Zona A (Jarak tanam 1x1 m, pemecah ombak bambu): Tingkat bertahan hidup 78%, sedimen bertambah +18 cm.\n• Zona B (Jarak tanam 1x1 m, tanpa pemecah ombak): Tingkat bertahan hidup 34%, sedimen bertambah +3 cm.\n• Zona C (Jarak tanam 2x2 m, pemecah ombak bambu): Tingkat bertahan hidup 65%, sedimen bertambah +11 cm.',
-        prompt:
-          'Berdasarkan data ketiga zona tersebut, manakah kesimpulan analitis yang paling tepat mengenai faktor penentu keberhasilan rehabilitasi mangrove?',
-        options: [
-          'Keberadaan pemecah ombak bambu lebih berpengaruh meningkatkan ketahanan hidup bibit dibandingkan kerapatan jarak tanam.',
-          'Jarak tanam 2x2 m selalu menghasilkan akumulasi sedimen lebih tinggi dibandingkan jarak tanam 1x1 m.',
-          'Tanpa pemecah ombak, kerapatan jarak tanam 1x1 m sudah cukup untuk menahan abrasi gelombang laut.',
-          'Pertambahan sedimen berbanding terbalik dengan tingkat kelangsungan hidup bibit mangrove.',
-          'Pemasangan pemecah ombak bambu tidak memiliki dampak signifikan jika jarak tanam dirapatkan.',
-        ],
-        correctIndices: [0],
-        explanation:
-          'Membandingkan Zona A dan Zona B (jarak tanam sama 1x1 m) menunjukkan pemecah ombak menaikkan ketahanan dari 34% menjadi 78% (+44 poin). Sementara membandingkan Zona A dan C (sama-sama pakai pemecah ombak) menunjukkan selisih jarak tanam hanya berbeda 13 poin (78% vs 65%). Jadi pemecah ombak adalah faktor paling dominan.',
-      },
-      {
-        id: 'q-a2',
-        type: 'PGK',
-        cognitiveLevel: 'C5',
-        topic: 'Validitas Eksperimen Energi Surya',
-        stimulus:
-          'Tim peneliti siswa menguji efisiensi dua jenis panel surya (Monokristalin dan Polikristalin). Panel Monokristalin diletakkan di atap gedung yang terbuka pada pukul 10.00–13.00 WIB, sedangkan Panel Polikristalin diletakkan di halaman sekolah yang sebagian teduh pada pukul 13.00–16.00 WIB. Hasil menunjukkan daya rata-rata Monokristalin 35% lebih tinggi.',
-        prompt:
-          'Pilih SEMUA pernyataan evaluasi yang tepat mengenai kelemahan metodologi percobaan tersebut!',
-        options: [
-          'Waktu pengukuran kedua panel berbeda sehingga intensitas radiasi matahari tidak seragam.',
-          'Lokasi penempatan memiliki tingkat naungan (bayangan) yang tidak sama sebagai variabel pengganggu.',
-          'Kesimpulan bahwa Monokristalin pasti lebih unggul 35% belum sahih karena melanggar prinsip variabel kontrol.',
-          'Percobaan sudah valid karena kedua panel sama-sama diukur selama durasi 3 jam.',
-          'Panel Polikristalin seharusnya diuji di malam hari untuk membandingkan kapasitas baterai.',
-        ],
-        correctIndices: [0, 1, 2],
-        explanation:
-          'Dalam eksperimen perbandingan yang sahih, waktu pengujian dan tingkat pencahayaan lokasi wajib dijadikan variabel kontrol. Perbedaan waktu (10–13 vs 13–16) dan kondisi teduh merusak validitas klaim keunggulan 35%.',
-      },
-      {
-        id: 'q-a3',
-        type: 'BS',
-        cognitiveLevel: 'C4',
-        topic: 'Interpretasi Grafik Curah Hujan & Debit Sungai',
-        stimulus:
-          'Data DAS Citarum Hulu mencatat: Ketika tutupan hutan berkurang dari 42% (tahun 2010) menjadi 24% (tahun 2022) dengan curah hujan tahunan relatif tetap (~2.400 mm/tahun), rasio debit maksimum musim hujan terhadap debit minimum musim kemarau meningkat tajam dari 12:1 menjadi 48:1.',
-        prompt:
-          'Tentukan apakah simpulan berikut BENAR atau SALAH berdasarkan stimulus: "Menurunnya tutupan hutan menurunkan daya serap tanah sehingga memperbesar ketimpangan debit air antara musim hujan dan kemarau meski curah hujan tahunan tidak berubah."',
-        options: ['Benar', 'Salah'],
-        correctIndices: [0],
-        explanation:
-          'Pernyataan BENAR. Karena curah hujan tahunan relatif tetap (~2.400 mm), lonjakan rasio debit ekstrem dari 12:1 ke 48:1 sejalan dengan berkurangnya tutupan hutan yang berfungsi menahan limpasan air permukaan.',
-      },
-      {
-        id: 'q-a4',
-        type: 'PG',
-        cognitiveLevel: 'C6',
-        topic: 'Rancangan Mitigasi Sampah Pesisir',
-        stimulus:
-          'Audit sampah di Pulau Pari mencatat komposisi: 52% plastik kemasan sekali pakai (mayoritas terbawa arus saat angin barat), 28% limbah organik perikanan lokal, dan 20% residu lainnya. Pemerintah desa memiliki anggaran terbatas hanya untuk 2 program prioritas.',
-        prompt:
-          'Kombinasi rancangan intervensi manakah yang paling tepat sasaran dan berkelanjutan untuk menekan volume timbunan sampah terbesar sekaligus memberi nilai ekonomi lokal?',
-        options: [
-          'Memasang jaring apung penghadang sampah laut saat musim angin barat dan membangun fasilitas komposter/biogas untuk limbah organik perikanan.',
-          'Melarang seluruh kapal nelayan berlabuh selama 6 bulan penuh sepanjang tahun.',
-          'Membakar seluruh sampah plastik kemasan di tepi pantai setiap sore agar tidak menumpuk.',
-          'Mengimpor mesin insinerator skala kota besar meskipun melampaui anggaran desa.',
-          'Hanya membagikan brosur imbauan tanpa menyediakan fasilitas pengolahan atau penghadang arus.',
-        ],
-        correctIndices: [0],
-        explanation:
-          'Program ini menyasar dua komponen terbesar (52% plastik kiriman arus lewat jaring apung musiman, dan 28% limbah organik lokal diolah menjadi kompos/biogas bernilai tambah) sesuai kapasitas anggaran desa.',
-      },
-      {
-        id: 'q-a5',
-        type: 'PGK',
-        cognitiveLevel: 'C4',
-        topic: 'Analisis Kualitas Air Tambak',
-        stimulus:
-          'Petambak udang mencatat 4 kolam:\n• Kolam 1: Salinitas 18 ppt, Oksigen Terlarut (DO) 5.8 mg/L, pH 7.8 → Panen 92%\n• Kolam 2: Salinitas 19 ppt, DO 2.9 mg/L, pH 7.7 → Panen 40%\n• Kolam 3: Salinitas 17 ppt, DO 5.5 mg/L, pH 6.1 → Panen 55%\n• Kolam 4: Salinitas 18 ppt, DO 6.0 mg/L, pH 7.9 → Panen 94%',
-        prompt:
-          'Berdasarkan tabel di atas, pilih SEMUA pernyataan yang didukung oleh bukti data!',
-        options: [
-          'Penurunan oksigen terlarut (DO) di bawah 3 mg/L berdampak paling fatal terhadap persentase panen.',
-          'Keasaman air (pH 6.1) tetap menurunkan hasil panen meskipun kadar oksigen terlarut tergolong baik.',
-          'Variasi salinitas antara 17–19 ppt merupakan faktor utama kegagalan panen di Kolam 2.',
-          'Menjaga DO >= 5.5 mg/L dan pH di kisaran 7.7–7.9 berasosiasi dengan tingkat panen di atas 90%.',
-        ],
-        correctIndices: [0, 1, 3],
-        explanation:
-          'Kolam 2 (DO rendah 2.9) turun ke 40%, Kolam 3 (pH rendah 6.1, DO baik 5.5) turun ke 55%, sedangkan Kolam 1 & 4 (DO >= 5.8, pH 7.8-7.9) mencapai 92-94%. Salinitas hampir seragam (17-19 ppt), jadi bukan penyebab utama kegagalan.',
-      },
-      {
-        id: 'q-a6',
-        type: 'BS',
-        cognitiveLevel: 'C5',
-        topic: 'Evaluasi Klaim Suplemen Herbal',
-        stimulus:
-          'Iklan produk teh herbal menuliskan: "9 dari 10 responden merasa lebih segar setelah meminum teh ini setiap pagi selama 14 hari." Penelitian tersebut tidak menyertakan kelompok plasebo dan seluruh responden adalah karyawan perusahaan produsen teh tersebut.',
-        prompt:
-          'Tentukan apakah evaluasi berikut BENAR atau SALAH: "Hasil survei tersebut memiliki bias seleksi dan bias plasebo yang tinggi sehingga tidak dapat dijadikan bukti ilmiah efektivitas produk."',
-        options: ['Benar', 'Salah'],
-        correctIndices: [0],
-        explanation:
-          'Evaluasi BENAR. Tanpa kelompok kontrol/plasebo serta dengan sampel internal karyawan produsen (konflik kepentingan), klaim efektivitas sangat bias dan tidak memenuhi standar uji ilmiah.',
-      },
-    ],
-  },
-  {
-    id: 'pkg-b',
-    code: 'PKT-B',
-    title: 'Ekspedisi Nusantara: Penalaran Kuantitatif & Logika (Set B)',
-    targetGrade: 'XI',
-    active: true,
-    shuffleOptions: true,
-    questionsPerSession: 6,
-    questions: [
-      {
-        id: 'q-b1',
-        type: 'PG',
-        cognitiveLevel: 'C4',
-        topic: 'Optimasi Distribusi Logistik Pulau',
-        stimulus:
-          'Koperasi mengirim bantuan ke pulau terluar menggunakan dua tipe perahu:\n• Perahu Kayu: Kapasitas 4 ton, biaya Rp1.200.000/trip.\n• Perahu Fiber: Kapasitas 7 ton, biaya Rp1.800.000/trip.\nTotal logistik yang wajib diangkut tepat 26 ton dengan maksimal 5 trip perjalanan gabungan.',
-        prompt:
-          'Berapa total biaya minimum yang diperlukan untuk mengangkut seluruh 26 ton logistik tersebut?',
-        options: [
-          'Rp6.600.000',
-          'Rp6.900.000',
-          'Rp7.200.000',
-          'Rp7.800.000',
-          'Rp6.000.000',
-        ],
-        correctIndices: [0],
-        explanation:
-          'Cek biaya per ton: Fiber = Rp1,8jt/7 ≈ Rp257rb/ton (lebih murah), Kayu = Rp1,2jt/4 = Rp300rb/ton. Agar biaya minimum dan total muatan >= 26 ton dengan <= 5 trip: 3 Fiber + 2 Kayu = 21 + 8 = 29 ton (5 trip, biaya 3×1,8 + 2×1,2 = 7,8 jt). Namun 4 Fiber + 0 Kayu = 28 ton hanya 4 trip (4×1,8 = 7,2 jt). Bisakah pas 26 ton? 2 Fiber (14t) + 3 Kayu (12t) = 26 ton (5 trip) → 2(1,8) + 3(1,2) = 3,6 + 3,6 = Rp7,2 jt. Cek lagi: 3 Fiber (21t) + 1 Kayu (4t) = 25t (kurang). Bagaimana 4 Fiber? 28t ≥ 26t, biaya 7,2 jt. Wait: jika 3 Fiber + 1 Kayu + ... tidak bisa. Cek ulang 2(1,8jt)+3(1,2jt)=7,2jt? Tunggu: 3 Fiber = 21 ton (Rp5,4jt), sisa 5 ton pakai 2 Kayu? Itu 7,8jt. Jadi jika wajib mengangkut TEPAT 26 ton? Tidak ada kombinasi integer 4x + 7y = 26 selain x=3, y=2 (4×3 + 7×2 = 12+14 = 26)! Biaya: 3×1,2jt + 2×1,8jt = 3,6jt + 3,6jt = 7,2jt. Wait—cek opsi! Jika soal memungkinkan sisa ruang atau kombinasi x=1, y=3 (25t), mari cek: 4x + 7y = 26 hanya punya solusi bulat non-negatif x=3, y=2 => Rp7.200.000!',
-      },
-      {
-        id: 'q-b2',
-        type: 'PGK',
-        cognitiveLevel: 'C5',
-        topic: 'Perbandingan Skema Tarif Layanan',
-        stimulus:
-          'Sebuah aplikasi belajar menawarkan dua paket langganan bulanan:\n• Paket Rintis: Biaya tetap Rp40.000/bulan + Rp5.000 per sesi kuis berbayar.\n• Paket Eksplorasi: Biaya tetap Rp95.000/bulan dengan akses bebas kuis hingga 20 sesi (sesi ke-21 dst dikenakan Rp3.000/sesi).',
-        prompt:
-          'Pilih SEMUA pernyataan perbandingan biaya yang BENAR!',
-        options: [
-          'Jika siswa hanya mengikuti 8 sesi per bulan, Paket Rintis lebih hemat Rp15.000 dibandingkan Paket Eksplorasi.',
-          'Pada pemakaian tepat 11 sesi per bulan, total biaya kedua paket bernilai sama.',
-          'Jika siswa mengikuti 25 sesi per bulan, Paket Eksplorasi tetap lebih murah dibandingkan Paket Rintis.',
-          'Paket Rintis selalu lebih murah untuk seluruh jumlah pemakaian sesi.',
-        ],
-        correctIndices: [0, 1, 2],
-        explanation:
-          '• 8 sesi: Rintis = 40rb + 40rb = 80rb vs Eksplorasi = 95rb (hemat 15rb → Benar).\n• 11 sesi: Rintis = 40rb + 55rb = 95rb vs Eksplorasi = 95rb (sama → Benar).\n• 25 sesi: Rintis = 40rb + 125rb = 165rb vs Eksplorasi = 95rb + 5×3rb = 110rb (Eksplorasi lebih murah → Benar).',
-      },
-      {
-        id: 'q-b3',
-        type: 'BS',
-        cognitiveLevel: 'C4',
-        topic: 'Peluang & Tabel Kontingensi',
-        stimulus:
-          'Dari 200 peserta ekspedisi: 120 siswa memilih jalur Hutan Timur, sisanya jalur Lembah Barat. Diketahui 75% peserta Hutan Timur berhasil menyelesaikan misi tanpa penalti, sedangkan di Lembah Barat hanya 50% yang bebas penalti.',
-        prompt:
-          'Tentukan BENAR atau SALAH: "Jika dipilih satu peserta secara acak dari keseluruhan peserta yang bebas penalti, peluang ia berasal dari jalur Lembah Barat adalah lebih dari 35%."',
-        options: ['Benar', 'Salah'],
-        correctIndices: [1],
-        explanation:
-          'Hutan Timur bebas penalti = 75% × 120 = 90 orang. Lembah Barat bebas penalti = 50% × 80 = 40 orang. Total bebas penalti = 130 orang. Peluang bersyarat dari Lembah Barat = 40 / 130 ≈ 30,77% (< 35%). Jadi pernyataan SALAH.',
-      },
-      {
-        id: 'q-b4',
-        type: 'PG',
-        cognitiveLevel: 'C6',
-        topic: 'Model Pertumbuhan Populasi & Kapasitas Daya Dukung',
-        stimulus:
-          'Sebuah taman nasional mencatat populasi rusa awalnya 120 ekor. Tanpa predator, populasi bertambah 25% setiap tahun. Namun kapasitas daya dukung maksimal padang rumput adalah 220 ekor; di atas angka itu tingkat kematian melonjak sehingga pertumbuhan bersih berhenti.',
-        prompt:
-          'Pada tahun ke berapa setelah pencatatan awal populasi rusa untuk pertama kalinya menyentuh atau melampaui batas daya dukung 220 ekor?',
-        options: [
-          'Tahun ke-3',
-          'Tahun ke-2',
-          'Tahun ke-4',
-          'Tahun ke-5',
-          'Tahun ke-1',
-        ],
-        correctIndices: [0],
-        explanation:
-          'Tahun 0 = 120. Tahun 1 = 120 × 1,25 = 150. Tahun 2 = 150 × 1,25 = 187,5 (≈188). Tahun 3 = 187,5 × 1,25 = 234,375 (melampaui batas 220 ekor untuk pertama kalinya pada tahun ke-3).',
-      },
-      {
-        id: 'q-b5',
-        type: 'PGK',
-        cognitiveLevel: 'C4',
-        topic: 'Analisis Rasio & Campuran Larutan',
-        stimulus:
-          'Laboratorium memiliki dua wadah larutan nutrisi:\n• Wadah X: 400 mL dengan konsentrasi zat hara 15%.\n• Wadah Y: 600 mL dengan konsentrasi zat hara 25%.',
-        prompt:
-          'Pilih SEMUA pernyataan yang tepat jika seluruh isi Wadah X dan Wadah Y dicampurkan!',
-        options: [
-          'Volume total larutan campuran menjadi 1.000 mL.',
-          'Total kandungan zat hara murni dalam campuran adalah 210 mL.',
-          'Konsentrasi akhir larutan campuran adalah 21%.',
-          'Konsentrasi akhir larutan campuran tepat berada di tengah-tengah yaitu 20%.',
-        ],
-        correctIndices: [0, 1, 2],
-        explanation:
-          'Zat hara X = 15% × 400 = 60 mL. Zat hara Y = 25% × 600 = 150 mL. Total zat hara = 210 mL dalam total 1.000 mL → Konsentrasi akhir = 210/1.000 = 21% (bukan rata-rata sederhana 20% karena volumenya berbeda).',
-      },
-      {
-        id: 'q-b6',
-        type: 'PG',
-        cognitiveLevel: 'C5',
-        topic: 'Logika Penjadwalan Proyek',
-        stimulus:
-          'Tim ekspedisi menyusun 5 pos kerja berurutan dan paralel:\n• Pos A (3 hari) harus selesai sebelum B dan C.\n• Pos B (5 hari) dan Pos C (2 hari) dapat berjalan paralel setelah A selesai.\n• Pos D (4 hari) hanya bisa dimulai setelah B DAN C keduanya selesai.\n• Pos E (2 hari) dimulai setelah C selesai.',
-        prompt:
-          'Berapa hari waktu tercepat (jalur kritis) agar SELURUH pos kerja selesai dilaksanakan?',
-        options: ['12 hari', '10 hari', '14 hari', '16 hari', '11 hari'],
-        correctIndices: [0],
-        explanation:
-          'Jalur menuju D: A (3) + max(B=5, C=2) + D (4) = 3 + 5 + 4 = 12 hari. Jalur menuju E: A (3) + C (2) + E (2) = 7 hari. Karena semua pos harus selesai, durasi minimum ditentukan oleh jalur kritis = 12 hari.',
-      },
-    ],
-  },
+  ...SOSIOLOGI_X_PACKAGES,
+  ...SOSIOLOGI_XI_PACKAGES,
   {
     id: 'pkg-c',
     code: 'PKT-C',
@@ -794,34 +563,8 @@ export const SEED_PACKAGES: QuestionPackage[] = [
   },
 ];
 
-// Fix q-b1 explanation cleanly so it's 100% mathematically airtight:
-// Wait: let's double check q-b1 in SEED_PACKAGES above:
-// 3 Kayu (3*4=12) + 2 Fiber (2*7=14) = 26 ton, 5 trip, cost = 3*1.2M + 2*1.8M = 7.2M!
-// Wait, in options[0] we had 'Rp6.600.000' and correctIndices: [0], while 7.2M was options[2]! Let's fix q-b1 right here so options[0] or correctIndices matches Rp7.200.000 accurately!
-
-SEED_PACKAGES[1].questions[0] = {
-  id: 'q-b1',
-  type: 'PG',
-  cognitiveLevel: 'C4',
-  topic: 'Optimasi Distribusi Logistik Pulau',
-  stimulus:
-    'Koperasi mengirim bantuan ke pulau terluar menggunakan dua tipe perahu:\n• Perahu Kayu: Kapasitas tepat 4 ton, biaya Rp1.200.000/trip.\n• Perahu Fiber: Kapasitas tepat 7 ton, biaya Rp1.800.000/trip.\nTotal logistik yang wajib diangkut tepat 26 ton dalam maksimal 5 trip perjalanan (setiap perahu yang berangkat harus terisi penuh sesuai kapasitas agar stabil di laut).',
-  prompt:
-    'Berapa total biaya yang diperlukan untuk mengangkut tepat 26 ton logistik tersebut?',
-  options: [
-    'Rp7.200.000',
-    'Rp6.600.000',
-    'Rp6.900.000',
-    'Rp7.800.000',
-    'Rp6.000.000',
-  ],
-  correctIndices: [0],
-  explanation:
-    'Misalkan x = jumlah trip Perahu Kayu dan y = jumlah trip Perahu Fiber. Persamaan muatan penuh: 4x + 7y = 26 dengan x, y bilangan cacah dan x + y <= 5. Satu-satunya solusi bilangan bulat non-negatif adalah x = 3 (12 ton) dan y = 2 (14 ton), total 5 trip. Biaya total = 3(Rp1.200.000) + 2(Rp1.800.000) = Rp3.600.000 + Rp3.600.000 = Rp7.200.000.',
-};
-
 export const SEED_SETTINGS: ExamSettings = {
-  durationMinutes: 45,
+  durationMinutes: 90,
   scheduleEnabled: false,
   startTime: '07:00',
   endTime: '17:00',
@@ -855,15 +598,15 @@ export const SEED_RESULTS: ExamResult[] = [
     studentName: 'Nadia Kusuma Putri',
     grade: 'X',
     absentNo: '02',
-    packageId: 'pkg-a',
-    packageCode: 'PKT-A',
-    packageTitle: 'Ekspedisi Nusantara: Literasi Sains & Penalaran Data (Set A)',
+    packageId: 'pkg-x-1',
+    packageCode: 'PKT-X-1',
+    packageTitle: 'PSAS IPS Sosiologi Kelas X — Paket 1',
     gameMode: 'platformer',
-    score: 83,
-    correctCount: 5,
-    wrongCount: 1,
-    totalQuestions: 6,
-    durationUsedSeconds: 740,
+    score: 85,
+    correctCount: 34,
+    wrongCount: 6,
+    totalQuestions: 40,
+    durationUsedSeconds: 2640,
     status: 'TUNTAS',
     completedAt: '2026-11-28T09:25:00.000Z',
     answers: [],
@@ -875,15 +618,15 @@ export const SEED_RESULTS: ExamResult[] = [
     studentName: 'Bagas Mahendra Putra',
     grade: 'XI',
     absentNo: '05',
-    packageId: 'pkg-b',
-    packageCode: 'PKT-B',
-    packageTitle: 'Ekspedisi Nusantara: Penalaran Kuantitatif & Logika (Set B)',
+    packageId: 'pkg-xi-1',
+    packageCode: 'PKT-XI-1',
+    packageTitle: 'PSAS Sosiologi Kelas XI — Paket 1',
     gameMode: 'slingshot',
-    score: 67,
-    correctCount: 4,
-    wrongCount: 2,
-    totalQuestions: 6,
-    durationUsedSeconds: 912,
+    score: 68,
+    correctCount: 27,
+    wrongCount: 13,
+    totalQuestions: 40,
+    durationUsedSeconds: 3120,
     status: 'REMEDIAL',
     completedAt: '2026-11-29T10:42:00.000Z',
     answers: [],

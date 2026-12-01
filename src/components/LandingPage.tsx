@@ -19,6 +19,7 @@ import {
   GlossaryCard,
   MaterialItem,
   QuestionPackage,
+  Student,
   TargetClass,
 } from '../types';
 import { isWithinSchedule } from '../utils/security';
@@ -37,6 +38,7 @@ interface LandingPageProps {
   glossary: GlossaryCard[];
   settings: ExamSettings;
   adminSession: ActiveAdminSession | null;
+  studentSession: Student | null;
   onOpenStudentGate: () => void;
   onOpenAdminLoginOrDashboard: () => void;
   onOpenMaterial: (m: MaterialItem) => void;
@@ -58,6 +60,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   glossary,
   settings,
   adminSession,
+  studentSession,
   onOpenStudentGate,
   onOpenAdminLoginOrDashboard,
   onOpenMaterial,
@@ -86,6 +89,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       ? 'Panel Super Admin'
       : `Panel Guru (${adminSession.fullName.split(' ')[0]})`
     : 'Login Guru / Admin';
+
+  const studentFirstName = studentSession ? studentSession.name.split(' ')[0] : '';
+  const studentGateTopLabel = studentSession ? `Lobi (${studentFirstName})` : 'Gerbang Ujian';
+  const studentGateHeroLabel = studentSession
+    ? `Lanjut ke Lobi (${studentFirstName})`
+    : 'Masuk Gerbang Ujian';
+  const studentGateMobileLabel = studentSession
+    ? `Masuk Lobi (${studentFirstName})`
+    : 'Masuk Gerbang Ujian (NIS/NISN)';
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -231,7 +243,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               onClick={onOpenStudentGate}
               className="px-5 py-2.5 text-xs sm:text-sm font-semibold rounded-full bg-[#5C9B47] hover:bg-[#4B8238] text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
-              Gerbang Ujian
+              {studentGateTopLabel}
               <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
@@ -289,7 +301,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 }}
                 className="w-full py-2.5 rounded-full bg-[#5C9B47] text-white font-semibold text-sm"
               >
-                Masuk Gerbang Ujian (NIS/NISN)
+                {studentGateMobileLabel}
               </button>
               <button
                 type="button"
@@ -348,7 +360,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={onOpenStudentGate}
                   className="px-6 py-3 rounded-full bg-[#5C9B47] hover:bg-[#4B8238] text-white font-semibold text-sm inline-flex items-center gap-2 transition-colors shadow-xs whitespace-nowrap shrink-0"
                 >
-                  Masuk Gerbang Ujian
+                  {studentGateHeroLabel}
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
 

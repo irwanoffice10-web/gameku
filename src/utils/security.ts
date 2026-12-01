@@ -117,3 +117,108 @@ export function simpleHash(input: string): string {
 export function getOptionLetter(index: number): string {
   return String.fromCharCode(65 + index);
 }
+
+export function isMultiRowBS(type: 'PG' | 'PGK' | 'BS', options: string[]): boolean {
+  if (type !== 'BS') return false;
+  return !(
+    options.length === 2 &&
+    options[0]?.trim().toLowerCase() === 'benar' &&
+    options[1]?.trim().toLowerCase() === 'salah'
+  );
+}
+
+export function formatBSAnswerList(
+  options: string[],
+  values: number[]
+): string {
+  if (!isMultiRowBS('BS', options)) {
+    return values.length > 0 ? (values[0] === 0 ? 'Benar' : 'Salah') : 'Tidak dijawab';
+  }
+  if (values.length === 0) return 'Tidak dijawab';
+  return options
+    .map((_, idx) => `${idx + 1}. ${values[idx] === 1 ? 'Benar' : values[idx] === 0 ? 'Salah' : '-'}`)
+    .join(' | ');
+}
+
+export interface EmbeddableDocResult {
+  embedUrl: string;
+  openUrl: string;
+  kind: 'drive-file' | 'drive-folder' | 'google-doc' | 'google-sheet' | 'google-slide' | 'external';
+}
+
+export function getEmbeddableDocumentUrl(rawUrl: string | undefined): EmbeddableDocResult | null {
+  const safe = sanitizeUrl(rawUrl);
+  if (!safe) return null;
+
+  try {
+    const parsed = new URL(safe);
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname;
+
+    if (host.includes('drive.google.com')) {
+      // Folder: /drive/folders/<ID> or /drive/u/0/folders/<ID>
+      const folderMatch = path.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+      if (folderMatch?.[1]) {
+        return {
+          embedUrl: `https://drive.google.com/embeddedfolderview?id=${folderMatch[1]}#list`,
+          openUrl: safe,
+          kind: 'drive-folder',
+        };
+      }
+
+      // File: /file/d/<ID>/view or /open?id=<ID> or /uc?id=<ID>
+      const fileMatch = path.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const idParam = parsed.searchParams.get('id');
+      const fileId = fileMatch?.[1] || idParam;
+      if (fileId) {
+        return {
+          embedUrl: `https://drive.google.com/file/d/${fileId}/preview`,
+          openUrl: safe,
+          kind: 'drive-file',
+        };
+      }
+    }
+
+    if (host.includes('docs.google.com')) {
+      const docMatch = path.match(/\/(document|spreadsheets|presentation)\/d\/([a-zA-Z0-9_-]+)/);
+      if (docMatch?.[1] && docMatch?.[2]) {
+        const docType = docMatch[1];
+        const docId = docMatch[2];
+        if (docType === 'document') {
+          return {
+            embedUrl: `https://docs.google.com/document/d/${docId}/preview`,
+            openUrl: safe,
+            kind: 'google-doc',
+          };
+        }
+        if (docType === 'spreadsheets') {
+          return {
+            embedUrl: `https://docs.google.com/spreadsheets/d/${docId}/preview`,
+            openUrl: safe,
+            kind: 'google-sheet',
+          };
+        }
+        if (docType === 'presentation') {
+          return {
+            embedUrl: `https://docs.google.com/presentation/d/${docId}/embed?start=false&loop=false&delayms=5000`,
+            openUrl: safe,
+            kind: 'google-slide',
+          };
+        }
+      }
+    }
+
+    return {
+      embedUrl: safe,
+      openUrl: safe,
+      kind: 'external',
+    };
+  } catch {
+    return {
+      embedUrl: safe,
+      openUrl: safe,
+      kind: 'external',
+    };
+  }
+}
+

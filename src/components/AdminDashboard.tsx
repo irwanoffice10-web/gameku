@@ -738,17 +738,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       notify('warning', 'Pertanyaan dan minimal dua opsi jawaban wajib diisi.');
       return;
     }
-    const opts =
-      qForm.type === 'BS'
-        ? ['Benar', 'Salah']
-        : [qForm.optA, qForm.optB, qForm.optC, qForm.optD, qForm.optE]
-            .map((o) => o.trim())
-            .filter(Boolean);
 
-    const parsedCorrect = qForm.correctStr
+    const rawOpts = [qForm.optA, qForm.optB, qForm.optC, qForm.optD, qForm.optE]
+      .map((o) => o.trim())
+      .filter(Boolean);
+
+    const isMultiRowBsInput =
+      qForm.type === 'BS' &&
+      rawOpts.length >= 2 &&
+      !(
+        rawOpts.length === 2 &&
+        rawOpts[0].toLowerCase() === 'benar' &&
+        rawOpts[1].toLowerCase() === 'salah'
+      );
+
+    const opts = qForm.type === 'BS' ? (isMultiRowBsInput ? rawOpts : ['Benar', 'Salah']) : rawOpts;
+
+    const rawKeys = qForm.correctStr
       .split(',')
       .map((s) => parseInt(s.trim(), 10))
-      .filter((n) => !Number.isNaN(n) && n >= 0 && n < opts.length);
+      .filter((n) => !Number.isNaN(n));
+
+    let parsedCorrect: number[];
+    if (isMultiRowBsInput) {
+      parsedCorrect = opts.map((_, idx) => (rawKeys[idx] === 1 ? 1 : 0));
+    } else {
+      const valid = rawKeys.filter((n) => n >= 0 && n < opts.length);
+      parsedCorrect = valid.length > 0 ? valid : [0];
+    }
 
     const payload = {
       type: qForm.type,
@@ -757,7 +774,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       stimulus: qForm.stimulus.trim(),
       prompt: qForm.prompt.trim(),
       options: opts,
-      correctIndices: parsedCorrect.length > 0 ? parsedCorrect : [0],
+      correctIndices: parsedCorrect,
       explanation: qForm.explanation.trim() || 'Pembahasan merujuk pada analisis stimulus.',
     };
 
@@ -869,16 +886,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             const lvlRaw = String(r.Level || 'C4').trim().toUpperCase();
             const cognitiveLevel: CognitiveLevel =
               lvlRaw === 'C5' ? 'C5' : lvlRaw === 'C6' ? 'C6' : 'C4';
-            const opts =
-              type === 'BS'
-                ? ['Benar', 'Salah']
-                : [r.OpsiA, r.OpsiB, r.OpsiC, r.OpsiD, r.OpsiE]
-                    .map((v) => String(v || '').trim())
-                    .filter(Boolean);
-            const kunci = String(r.KunciIndex ?? '0')
+            const rawOpts = [r.OpsiA, r.OpsiB, r.OpsiC, r.OpsiD, r.OpsiE]
+              .map((v) => String(v || '').trim())
+              .filter(Boolean);
+            const isMultiRowBsImport =
+              type === 'BS' &&
+              rawOpts.length >= 2 &&
+              !(
+                rawOpts.length === 2 &&
+                rawOpts[0].toLowerCase() === 'benar' &&
+                rawOpts[1].toLowerCase() === 'salah'
+              );
+            const opts = type === 'BS' ? (isMultiRowBsImport ? rawOpts : ['Benar', 'Salah']) : rawOpts;
+            const rawKeys = String(r.KunciIndex ?? '0')
               .split(',')
               .map((n) => parseInt(n.trim(), 10))
-              .filter((n) => !Number.isNaN(n) && n >= 0 && n < opts.length);
+              .filter((n) => !Number.isNaN(n));
+            const kunci = isMultiRowBsImport
+              ? opts.map((_, idx) => (rawKeys[idx] === 1 ? 1 : 0))
+              : rawKeys.filter((n) => n >= 0 && n < opts.length);
 
             return {
               id: `q-imp-${Date.now()}-${idx}`,
@@ -2381,7 +2407,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                   <input
                     type="url"
-                    placeholder="Tautan Google Drive / PDF URL (opsional)"
+                    placeholder="Tautan Google Drive / Docs / Sheets / Slides / PDF URL (otomatis terbaca di viewer)"
                     value={matForm.externalUrl}
                     onChange={(e) => setMatForm((f) => ({ ...f, externalUrl: e.target.value }))}
                     className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
@@ -2891,7 +2917,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <input
                             type="number"
                             min={1}
-                            max={50}
+                            max={100}
                             value={selectedPkg.questionsPerSession}
                             onChange={(e) =>
                               updateSelectedPkg((p) => ({
@@ -2973,51 +2999,63 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onChange={(e) => setQForm((f) => ({ ...f, prompt: e.target.value }))}
                           className="w-full px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
                         />
-                        {qForm.type !== 'BS' && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <input
-                              type="text"
-                              placeholder="Opsi A (index 0)"
-                              value={qForm.optA}
-                              onChange={(e) => setQForm((f) => ({ ...f, optA: e.target.value }))}
-                              className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Opsi B (index 1)"
-                              value={qForm.optB}
-                              onChange={(e) => setQForm((f) => ({ ...f, optB: e.target.value }))}
-                              className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Opsi C (index 2)"
-                              value={qForm.optC}
-                              onChange={(e) => setQForm((f) => ({ ...f, optC: e.target.value }))}
-                              className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Opsi D (index 3)"
-                              value={qForm.optD}
-                              onChange={(e) => setQForm((f) => ({ ...f, optD: e.target.value }))}
-                              className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Opsi E (index 4 - opsional)"
-                              value={qForm.optE}
-                              onChange={(e) => setQForm((f) => ({ ...f, optE: e.target.value }))}
-                              className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
-                            />
-                          </div>
-                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            placeholder={
+                              qForm.type === 'BS'
+                                ? 'Pernyataan 1 (opsional, kosongkan jika format klasik Benar/Salah)'
+                                : 'Opsi A (index 0)'
+                            }
+                            value={qForm.optA}
+                            onChange={(e) => setQForm((f) => ({ ...f, optA: e.target.value }))}
+                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder={
+                              qForm.type === 'BS' ? 'Pernyataan 2 (opsional)' : 'Opsi B (index 1)'
+                            }
+                            value={qForm.optB}
+                            onChange={(e) => setQForm((f) => ({ ...f, optB: e.target.value }))}
+                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder={
+                              qForm.type === 'BS' ? 'Pernyataan 3 (opsional)' : 'Opsi C (index 2)'
+                            }
+                            value={qForm.optC}
+                            onChange={(e) => setQForm((f) => ({ ...f, optC: e.target.value }))}
+                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder={
+                              qForm.type === 'BS' ? 'Pernyataan 4 (opsional)' : 'Opsi D (index 3)'
+                            }
+                            value={qForm.optD}
+                            onChange={(e) => setQForm((f) => ({ ...f, optD: e.target.value }))}
+                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                          />
+                          <input
+                            type="text"
+                            placeholder={
+                              qForm.type === 'BS'
+                                ? 'Pernyataan 5 (opsional)'
+                                : 'Opsi E (index 4 - opsional)'
+                            }
+                            value={qForm.optE}
+                            onChange={(e) => setQForm((f) => ({ ...f, optE: e.target.value }))}
+                            className="px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-xs"
+                          />
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <input
                             type="text"
                             placeholder={
                               qForm.type === 'BS'
-                                ? 'Kunci (0=Benar, 1=Salah)'
+                                ? 'Kunci (multi-baris: 1,1,0,1 [1=B,0=S] · klasik: 0=B,1=S)'
                                 : 'Index Kunci (mis. 0 atau 0,1,2)'
                             }
                             value={qForm.correctStr}

@@ -1,5 +1,6 @@
 import {
   ActiveAdminSession,
+  ActiveStudentSession,
   ExamResult,
   ExamSettings,
   GlossaryCard,
@@ -17,6 +18,8 @@ import {
   SEED_SETTINGS,
   SEED_STUDENTS,
 } from '../data/seedData';
+import { SOSIOLOGI_X_PACKAGES } from '../data/sosiologiKelasX';
+import { SOSIOLOGI_XI_PACKAGES } from '../data/sosiologiKelasXI';
 
 const KEYS = {
   STUDENTS: 'nusaquest_tka_students_v1',
@@ -27,10 +30,11 @@ const KEYS = {
   RESULTS: 'nusaquest_tka_results_v1',
   ACCOUNTS: 'nusaquest_tka_accounts_v1',
   ADMIN_SESSION: 'nusaquest_tka_admin_session_v1',
+  STUDENT_SESSION: 'nusaquest_tka_student_session_v1',
   SEED_REV: 'nusaquest_tka_seed_rev',
 };
 
-const CURRENT_SEED_REV = 'sosiologi_x_xi_v1';
+const CURRENT_SEED_REV = 'sosiologi_all_6pkg_v2';
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -79,6 +83,52 @@ function ensureSosiologiSeedSync(): void {
       localStorage.setItem(KEYS.GLOSSARY, JSON.stringify(SEED_GLOSSARY));
     }
 
+    const existingPackagesRaw = localStorage.getItem(KEYS.PACKAGES);
+    if (existingPackagesRaw) {
+      const parsedPackages = JSON.parse(existingPackagesRaw) as QuestionPackage[];
+      const managedIds = new Set([
+        'pkg-a',
+        'pkg-b',
+        ...SOSIOLOGI_X_PACKAGES.map((p) => p.id),
+        ...SOSIOLOGI_XI_PACKAGES.map((p) => p.id),
+      ]);
+      const preservedPackages = parsedPackages.filter((p) => !managedIds.has(p.id));
+      localStorage.setItem(
+        KEYS.PACKAGES,
+        JSON.stringify([...SOSIOLOGI_X_PACKAGES, ...SOSIOLOGI_XI_PACKAGES, ...preservedPackages])
+      );
+    } else {
+      localStorage.setItem(KEYS.PACKAGES, JSON.stringify(SEED_PACKAGES));
+    }
+
+    const existingSettingsRaw = localStorage.getItem(KEYS.SETTINGS);
+    if (existingSettingsRaw) {
+      const parsedSettings = JSON.parse(existingSettingsRaw) as ExamSettings;
+      if (parsedSettings.durationMinutes === 45) {
+        localStorage.setItem(
+          KEYS.SETTINGS,
+          JSON.stringify({ ...parsedSettings, durationMinutes: SEED_SETTINGS.durationMinutes })
+        );
+      }
+    } else {
+      localStorage.setItem(KEYS.SETTINGS, JSON.stringify(SEED_SETTINGS));
+    }
+
+    const existingResultsRaw = localStorage.getItem(KEYS.RESULTS);
+    if (existingResultsRaw) {
+      const parsedResults = JSON.parse(existingResultsRaw) as ExamResult[];
+      const seedResultIds = new Set(['res-seed-1', 'res-seed-2']);
+      const customResults = parsedResults.filter((r) => !seedResultIds.has(r.id));
+      const hasSeed1 = parsedResults.some((r) => r.id === 'res-seed-1');
+      const hasSeed2 = parsedResults.some((r) => r.id === 'res-seed-2');
+      const updatedSeeds = SEED_RESULTS.filter(
+        (r) => (r.id === 'res-seed-1' && hasSeed1) || (r.id === 'res-seed-2' && hasSeed2)
+      );
+      localStorage.setItem(KEYS.RESULTS, JSON.stringify([...updatedSeeds, ...customResults]));
+    } else {
+      localStorage.setItem(KEYS.RESULTS, JSON.stringify(SEED_RESULTS));
+    }
+
     localStorage.setItem(KEYS.SEED_REV, CURRENT_SEED_REV);
   } catch {
     // Ignore storage issues safely
@@ -101,13 +151,22 @@ export const storage = {
   },
   saveGlossary: (list: GlossaryCard[]): void => writeJson(KEYS.GLOSSARY, list),
 
-  getPackages: (): QuestionPackage[] => readJson<QuestionPackage[]>(KEYS.PACKAGES, SEED_PACKAGES),
+  getPackages: (): QuestionPackage[] => {
+    ensureSosiologiSeedSync();
+    return readJson<QuestionPackage[]>(KEYS.PACKAGES, SEED_PACKAGES);
+  },
   savePackages: (list: QuestionPackage[]): void => writeJson(KEYS.PACKAGES, list),
 
-  getSettings: (): ExamSettings => readJson<ExamSettings>(KEYS.SETTINGS, SEED_SETTINGS),
+  getSettings: (): ExamSettings => {
+    ensureSosiologiSeedSync();
+    return readJson<ExamSettings>(KEYS.SETTINGS, SEED_SETTINGS);
+  },
   saveSettings: (settings: ExamSettings): void => writeJson(KEYS.SETTINGS, settings),
 
-  getResults: (): ExamResult[] => readJson<ExamResult[]>(KEYS.RESULTS, SEED_RESULTS),
+  getResults: (): ExamResult[] => {
+    ensureSosiologiSeedSync();
+    return readJson<ExamResult[]>(KEYS.RESULTS, SEED_RESULTS);
+  },
   saveResults: (results: ExamResult[]): void => writeJson(KEYS.RESULTS, results),
 
   getAccounts: (): TeacherAccount[] => readJson<TeacherAccount[]>(KEYS.ACCOUNTS, SEED_ACCOUNTS),
@@ -127,6 +186,26 @@ export const storage = {
         sessionStorage.setItem(KEYS.ADMIN_SESSION, JSON.stringify(session));
       } else {
         sessionStorage.removeItem(KEYS.ADMIN_SESSION);
+      }
+    } catch {
+      // Ignore
+    }
+  },
+
+  getStudentSession: (): ActiveStudentSession | null => {
+    try {
+      const raw = localStorage.getItem(KEYS.STUDENT_SESSION);
+      return raw ? (JSON.parse(raw) as ActiveStudentSession) : null;
+    } catch {
+      return null;
+    }
+  },
+  saveStudentSession: (session: ActiveStudentSession | null): void => {
+    try {
+      if (session) {
+        localStorage.setItem(KEYS.STUDENT_SESSION, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(KEYS.STUDENT_SESSION);
       }
     } catch {
       // Ignore

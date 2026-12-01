@@ -1,11 +1,27 @@
 import React, { useState } from 'react';
 import { Award, CheckCircle2, Download, Home, Printer, XCircle } from 'lucide-react';
-import { ExamResult } from '../types';
-import { escapeHtml, formatTimeMMSS, getGameModeLabel, getOptionLetter } from '../utils/security';
+import { AnswerRecord, ExamResult } from '../types';
+import {
+  escapeHtml,
+  formatBSAnswerList,
+  formatTimeMMSS,
+  getGameModeLabel,
+  getOptionLetter,
+  isMultiRowBS,
+} from '../utils/security';
+import { renderStimulusToSafeHtml, StimulusRenderer } from './StimulusRenderer';
 
 interface ResultScreenProps {
   result: ExamResult;
   onReturnHome: () => void;
+}
+
+function formatRecordAnswer(a: AnswerRecord, indices: number[]): string {
+  if (isMultiRowBS(a.type, a.options)) {
+    return formatBSAnswerList(a.options, indices);
+  }
+  if (indices.length === 0) return 'Tidak dijawab';
+  return indices.map((i) => `${getOptionLetter(i)}. ${a.options[i] ?? ''}`).join('; ');
 }
 
 export const ResultScreen: React.FC<ResultScreenProps> = ({ result, onReturnHome }) => {
@@ -20,24 +36,19 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({ result, onReturnHome
   const handleDownloadHtml = () => {
     const rowsHtml = result.answers
       .map((a, idx) => {
-        const chosen =
-          a.selectedIndices.length > 0
-            ? a.selectedIndices.map((i) => `${getOptionLetter(i)}. ${a.options[i] ?? ''}`).join('; ')
-            : 'Tidak dijawab';
-        const correct = a.correctIndices
-          .map((i) => `${getOptionLetter(i)}. ${a.options[i] ?? ''}`)
-          .join('; ');
+        const chosen = formatRecordAnswer(a, a.selectedIndices);
+        const correct = formatRecordAnswer(a, a.correctIndices);
         return `
           <div style="border:1px solid #d8ceb4;border-radius:12px;padding:16px;margin-bottom:14px;background:#fff;">
             <div style="font-size:12px;color:#64748b;margin-bottom:6px;">
               Soal ${idx + 1} · Level ${escapeHtml(a.cognitiveLevel)} · ${escapeHtml(a.topic)} ·
               <strong style="color:${a.isCorrect ? '#047857' : '#b91c1c'};">${a.isCorrect ? 'BENAR' : 'SALAH'}</strong>
             </div>
-            ${a.stimulus ? `<div style="background:#fdf6e3;padding:10px;border-radius:8px;margin-bottom:10px;white-space:pre-line;font-size:13px;">${escapeHtml(a.stimulus)}</div>` : ''}
-            <div style="font-weight:600;margin-bottom:8px;">${escapeHtml(a.prompt)}</div>
-            <div style="font-size:13px;margin-bottom:4px;"><strong>Jawaban Anda:</strong> ${escapeHtml(chosen)}</div>
-            <div style="font-size:13px;margin-bottom:8px;color:#047857;"><strong>Kunci Jawaban:</strong> ${escapeHtml(correct)}</div>
-            <div style="font-size:13px;background:#f8fafc;padding:10px;border-radius:8px;"><strong>Pembahasan:</strong> ${escapeHtml(a.explanation)}</div>
+            ${a.stimulus ? `<div style="background:#fdf6e3;padding:10px;border-radius:8px;margin-bottom:10px;font-size:13px;">${renderStimulusToSafeHtml(a.stimulus)}</div>` : ''}
+            <div style="font-weight:600;margin-bottom:8px;white-space:pre-line;">${escapeHtml(a.prompt)}</div>
+            <div style="font-size:13px;margin-bottom:4px;white-space:pre-line;"><strong>Jawaban Anda:</strong> ${escapeHtml(chosen)}</div>
+            <div style="font-size:13px;margin-bottom:8px;color:#047857;white-space:pre-line;"><strong>Kunci Jawaban:</strong> ${escapeHtml(correct)}</div>
+            <div style="font-size:13px;background:#f8fafc;padding:10px;border-radius:8px;white-space:pre-line;"><strong>Pembahasan:</strong> ${escapeHtml(a.explanation)}</div>
           </div>
         `;
       })
@@ -228,35 +239,63 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({ result, onReturnHome
                 </div>
 
                 {a.stimulus && (
-                  <div className="p-3.5 rounded-xl bg-[#FDF6E3] border border-[#E5DEC9] text-xs sm:text-sm text-[#2D4739] whitespace-pre-line">
-                    {a.stimulus}
+                  <div className="p-3.5 rounded-xl bg-[#FDF6E3] border border-[#E5DEC9] text-xs sm:text-sm text-[#2D4739]">
+                    <StimulusRenderer text={a.stimulus} compact />
                   </div>
                 )}
 
-                <h3 className="font-bold text-base text-[#1B4332]">{a.prompt}</h3>
+                <h3 className="font-bold text-base text-[#1B4332] whitespace-pre-line">{a.prompt}</h3>
+
+                {isMultiRowBS(a.type, a.options) && (
+                  <div className="overflow-x-auto rounded-xl border border-[#E5DEC9] bg-white text-xs">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="bg-[#F7F0DB] border-b border-[#E5DEC9] text-[#1B4332]">
+                          <th className="py-2 px-2.5 w-10 text-center">No.</th>
+                          <th className="py-2 px-3">Pernyataan</th>
+                          <th className="py-2 px-2.5 w-20 text-center">Jawaban</th>
+                          <th className="py-2 px-2.5 w-20 text-center">Kunci</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E5DEC9]">
+                        {a.options.map((stmt, rIdx) => {
+                          const userV = a.selectedIndices[rIdx];
+                          const keyV = a.correctIndices[rIdx];
+                          const ok = userV === keyV;
+                          return (
+                            <tr key={rIdx} className={ok ? 'bg-emerald-50/50' : 'bg-red-50/50'}>
+                              <td className="py-2 px-2.5 text-center font-mono font-bold">{rIdx + 1}</td>
+                              <td className="py-2 px-3">{stmt}</td>
+                              <td className="py-2 px-2.5 text-center font-semibold">
+                                {userV === 1 ? 'Benar' : userV === 0 ? 'Salah' : '-'}
+                              </td>
+                              <td className="py-2 px-2.5 text-center font-bold text-emerald-800">
+                                {keyV === 1 ? 'Benar' : 'Salah'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                   <div className="p-3 rounded-xl bg-white border border-[#E5DEC9]">
                     <span className="font-semibold text-[#40594D] block mb-0.5">Jawaban Anda:</span>
-                    <span className="font-medium text-[#1B4332]">
-                      {a.selectedIndices.length > 0
-                        ? a.selectedIndices
-                            .map((i) => `${getOptionLetter(i)}. ${a.options[i] ?? ''}`)
-                            .join('; ')
-                        : 'Tidak dijawab'}
+                    <span className="font-medium text-[#1B4332] whitespace-pre-line">
+                      {formatRecordAnswer(a, a.selectedIndices)}
                     </span>
                   </div>
                   <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
                     <span className="font-semibold text-emerald-800 block mb-0.5">Kunci Jawaban:</span>
-                    <span className="font-medium text-emerald-950">
-                      {a.correctIndices
-                        .map((i) => `${getOptionLetter(i)}. ${a.options[i] ?? ''}`)
-                        .join('; ')}
+                    <span className="font-medium text-emerald-950 whitespace-pre-line">
+                      {formatRecordAnswer(a, a.correctIndices)}
                     </span>
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#F7F0DB]/70 text-xs sm:text-sm text-[#2D4739] leading-relaxed">
+                <div className="p-3.5 rounded-xl bg-[#F7F0DB]/70 text-xs sm:text-sm text-[#2D4739] leading-relaxed whitespace-pre-line">
                   <strong className="text-[#1B4332]">Pembahasan: </strong>
                   {a.explanation}
                 </div>

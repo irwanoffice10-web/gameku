@@ -139,3 +139,10 @@ export interface ActiveAdminSession {
   fullName: string;
   role: 'superadmin' | 'guru';
 }
+
+export interface ActiveStudentSession {
+  studentId: string;
+  nis: string;
+  nisn: string;
+  packageId: string;
+}

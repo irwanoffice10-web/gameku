@@ -42,13 +42,36 @@ export default function App() {
     storage.getAdminSession()
   );
 
-  const [view, setView] = useState<AppView>('landing');
+  const initialRestoredSession = (() => {
+    const saved = storage.getStudentSession();
+    if (!saved) return null;
+    const matchedStudent = students.find(
+      (s) => s.nis === saved.nis && s.nisn === saved.nisn
+    );
+    if (!matchedStudent) {
+      storage.saveStudentSession(null);
+      return null;
+    }
+    const matchedPkg =
+      packages.find((p) => p.id === saved.packageId && p.active && p.questions.length > 0) ||
+      assignAntiCheatPackage(matchedStudent, packages);
+    if (!matchedPkg) return null;
+    return { student: matchedStudent, pkg: matchedPkg };
+  })();
+
+  const [view, setView] = useState<AppView>(() =>
+    initialRestoredSession ? 'lobby' : 'landing'
+  );
   const [studentGateOpen, setStudentGateOpen] = useState(false);
   const [adminLoginOpen, setAdminLoginOpen] = useState(false);
   const [viewingMaterial, setViewingMaterial] = useState<MaterialItem | null>(null);
 
-  const [activeStudent, setActiveStudent] = useState<Student | null>(null);
-  const [assignedPkg, setAssignedPkg] = useState<QuestionPackage | null>(null);
+  const [activeStudent, setActiveStudent] = useState<Student | null>(
+    () => initialRestoredSession?.student ?? null
+  );
+  const [assignedPkg, setAssignedPkg] = useState<QuestionPackage | null>(
+    () => initialRestoredSession?.pkg ?? null
+  );
   const [activeGameMode, setActiveGameMode] = useState<GameMode>('platformer');
   const [isPreviewTest, setIsPreviewTest] = useState(false);
   const [latestResult, setLatestResult] = useState<ExamResult | null>(null);
@@ -72,6 +95,18 @@ export default function App() {
   const handleSaveStudents = (next: Student[]) => {
     setStudents(next);
     storage.saveStudents(next);
+    if (activeStudent && !isPreviewTest) {
+      const updated = next.find(
+        (s) => s.nis === activeStudent.nis && s.nisn === activeStudent.nisn
+      );
+      if (!updated) {
+        storage.saveStudentSession(null);
+        setActiveStudent(null);
+        setAssignedPkg(null);
+      } else {
+        setActiveStudent(updated);
+      }
+    }
   };
   const handleSaveMaterials = (next: MaterialItem[]) => {
     setMaterials(next);
@@ -105,12 +140,43 @@ export default function App() {
       notify('error', 'Belum ada paket soal aktif yang siap digunakan.');
       return;
     }
+    storage.saveStudentSession({
+      studentId: student.id,
+      nis: student.nis,
+      nisn: student.nisn,
+      packageId: pkg.id,
+    });
     setActiveStudent(student);
     setAssignedPkg(pkg);
     setStudentGateOpen(false);
     setIsPreviewTest(false);
     setView('lobby');
     notify('success', `Selamat datang, ${student.name}! Paket ${pkg.code} siap.`);
+  };
+
+  const handleOpenStudentGateOrLobby = () => {
+    if (activeStudent && !isPreviewTest) {
+      const pkg =
+        (assignedPkg && assignedPkg.active && assignedPkg.questions.length > 0
+          ? assignedPkg
+          : assignAntiCheatPackage(activeStudent, packages));
+      if (!pkg) {
+        notify('error', 'Belum ada paket soal aktif yang siap digunakan.');
+        return;
+      }
+      setAssignedPkg(pkg);
+      setView('lobby');
+      return;
+    }
+    setStudentGateOpen(true);
+  };
+
+  const handleStudentLogout = () => {
+    storage.saveStudentSession(null);
+    setActiveStudent(null);
+    setAssignedPkg(null);
+    setView('landing');
+    notify('info', 'Anda telah logout dari sesi siswa.');
   };
 
   const handleStartGame = (mode: GameMode) => {
@@ -195,7 +261,8 @@ export default function App() {
           glossary={glossary}
           settings={settings}
           adminSession={adminSession}
-          onOpenStudentGate={() => setStudentGateOpen(true)}
+          studentSession={!isPreviewTest ? activeStudent : null}
+          onOpenStudentGate={handleOpenStudentGateOrLobby}
           onOpenAdminLoginOrDashboard={handleOpenAdmin}
           onOpenMaterial={(m) => setViewingMaterial(m)}
         />
@@ -210,11 +277,8 @@ export default function App() {
           glossary={glossary}
           onOpenMaterial={(m) => setViewingMaterial(m)}
           onStartGame={handleStartGame}
-          onLogout={() => {
-            setActiveStudent(null);
-            setAssignedPkg(null);
-            setView('landing');
-          }}
+          onBackHome={() => setView('landing')}
+          onLogout={handleStudentLogout}
         />
       )}
 
@@ -228,6 +292,14 @@ export default function App() {
           onFinishExam={handleFinishExam}
           onExitPreview={() => {
             setIsPreviewTest(false);
+            const saved = storage.getStudentSession();
+            const restored = saved
+              ? students.find((s) => s.nis === saved.nis && s.nisn === saved.nisn) ?? null
+              : null;
+            setActiveStudent(restored);
+            setAssignedPkg(
+              restored ? assignAntiCheatPackage(restored, packages) : null
+            );
             setView('admin');
           }}
         />
@@ -238,8 +310,6 @@ export default function App() {
           result={latestResult}
           onReturnHome={() => {
             setLatestResult(null);
-            setActiveStudent(null);
-            setAssignedPkg(null);
             setView('landing');
           }}
         />

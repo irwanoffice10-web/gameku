@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, ChevronDown, ChevronUp, ExternalLink, FileText, X } from 'lucide-react';
 import { MaterialItem } from '../types';
-import { sanitizeUrl } from '../utils/security';
+import { getEmbeddableDocumentUrl, sanitizeUrl } from '../utils/security';
 
 interface DualModeViewerProps {
   material: MaterialItem;
@@ -19,8 +19,21 @@ export const DualModeViewer: React.FC<DualModeViewerProps> = ({ material, onClos
     );
   };
 
-  const safeExternalUrl = sanitizeUrl(material.externalUrl);
+  const embedDoc = getEmbeddableDocumentUrl(material.externalUrl);
   const safeUploadedUrl = sanitizeUrl(material.uploadedDataUrl);
+
+  const driveKindLabel =
+    embedDoc?.kind === 'drive-folder'
+      ? 'Folder Google Drive'
+      : embedDoc?.kind === 'drive-file'
+      ? 'Berkas Google Drive'
+      : embedDoc?.kind === 'google-doc'
+      ? 'Google Docs'
+      : embedDoc?.kind === 'google-sheet'
+      ? 'Google Sheets'
+      : embedDoc?.kind === 'google-slide'
+      ? 'Google Slides'
+      : 'Dokumen Eksternal';
 
   return (
     <div
@@ -180,34 +193,46 @@ export const DualModeViewer: React.FC<DualModeViewerProps> = ({ material, onClos
                     <img
                       src={safeUploadedUrl}
                       alt={material.title}
-                      className="max-h-[420px] w-auto mx-auto rounded-lg border border-[#E5DEC9]"
+                      className="max-h-[480px] w-auto mx-auto rounded-lg border border-[#E5DEC9]"
                     />
                   ) : (
                     <iframe
                       title={material.title}
                       src={safeUploadedUrl}
-                      className="w-full h-[420px] rounded-lg border border-[#E5DEC9]"
+                      className="w-full h-[520px] rounded-lg border border-[#E5DEC9]"
                     />
                   )}
                 </div>
               )}
 
-              {safeExternalUrl && (
-                <div className="rounded-xl border border-[#E5DEC9] bg-white p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#1B4332]">
-                      Tautan Dokumen Eksternal / Google Drive
+              {embedDoc && (
+                <div className="rounded-xl border border-[#E5DEC9] bg-white p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-[#1B4332]">
+                        Pratinjau {driveKindLabel}
+                      </div>
+                      <div className="text-xs text-[#40594D] truncate max-w-md">{embedDoc.openUrl}</div>
                     </div>
-                    <div className="text-xs text-[#40594D] truncate max-w-md">{safeExternalUrl}</div>
+                    <a
+                      href={embedDoc.openUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1B4332] text-[#FDF6E3] text-xs font-semibold hover:bg-[#143325] transition-colors whitespace-nowrap shrink-0"
+                    >
+                      Buka di Tab Baru <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
                   </div>
-                  <a
-                    href={safeExternalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1B4332] text-[#FDF6E3] text-xs font-semibold hover:bg-[#143325] transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Buka Dokumen <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  <iframe
+                    title={`Pratinjau ${material.title}`}
+                    src={embedDoc.embedUrl}
+                    allow="autoplay"
+                    className="w-full h-[520px] rounded-lg border border-[#E5DEC9] bg-[#FDF6E3]/40"
+                  />
+                  <p className="text-[11px] text-[#40594D]">
+                    Tip: Pastikan pengaturan berbagi tautan Google Drive diatur ke{' '}
+                    <strong>&ldquo;Siapa saja yang memiliki link (Pelihat / Viewer)&rdquo;</strong> agar dokumen tampil penuh di sini.
+                  </p>
                 </div>
               )}
 
@@ -224,7 +249,7 @@ export const DualModeViewer: React.FC<DualModeViewerProps> = ({ material, onClos
                   />
                 </div>
               ) : (
-                !safeExternalUrl &&
+                !embedDoc &&
                 !safeUploadedUrl && (
                   <div className="p-8 text-center rounded-xl border border-dashed border-[#D8CEB4] bg-[#FDF6E3]/60 text-sm text-[#40594D]">
                     Belum ada lampiran PDF/Drive atau dokumen HTML pada materi ini. Anda tetap dapat mempelajari uraian lengkap di tab <strong>Sajian Interaktif</strong>.

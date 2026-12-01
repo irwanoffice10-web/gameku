@@ -7,6 +7,7 @@ import {
   FileText,
   Gamepad2,
   Lock,
+  LogOut,
   Play,
   Shield,
   Sparkles,
@@ -29,6 +30,7 @@ interface StudentLobbyProps {
   glossary: GlossaryCard[];
   onOpenMaterial: (m: MaterialItem) => void;
   onStartGame: (mode: GameMode) => void;
+  onBackHome: () => void;
   onLogout: () => void;
 }
 
@@ -74,6 +76,7 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
   glossary,
   onOpenMaterial,
   onStartGame,
+  onBackHome,
   onLogout,
 }) => {
   const recommendedMode = getRecommendedGameMode(student.grade);
@@ -100,19 +103,29 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={onLogout}
+              onClick={onBackHome}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1B4332] hover:text-[#D97706] transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              Keluar Lobi
+              Beranda
             </button>
             <span className="text-[#D8CEB4]" aria-hidden="true">|</span>
             <span className="font-display font-bold text-lg truncate">
               Lobi Persiapan Peserta
             </span>
           </div>
-          <div className="text-xs sm:text-sm font-medium text-[#40594D] tabular-nums whitespace-nowrap shrink-0">
-            Kelas {student.grade} · Absen {student.absentNo}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="hidden sm:block text-xs sm:text-sm font-medium text-[#40594D] tabular-nums whitespace-nowrap">
+              Kelas {student.grade} · Absen {student.absentNo}
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#D8CEB4] bg-white hover:bg-red-50 hover:border-red-300 text-xs font-semibold text-red-700 transition-colors whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Logout
+            </button>
           </div>
         </div>
       </header>
