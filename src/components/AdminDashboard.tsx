@@ -48,6 +48,7 @@ import {
   sanitizeUrl,
   simpleHash,
 } from '../utils/security';
+import { StudentAvatar } from './StudentAvatar';
 import { ConfirmState, ToastType } from './ToastConfirm';
 
 interface AdminDashboardProps {
@@ -293,14 +294,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleStudentPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 512 * 1024) {
-      notify('warning', 'Ukuran foto maksimal 512 KB agar penyimpanan tetap ringan.');
-      return;
-    }
     const reader = new FileReader();
     reader.onload = () => {
-      setStuForm((f) => ({ ...f, foto: String(reader.result || '') }));
-      notify('info', `Foto "${file.name}" siap disimpan.`);
+      const rawDataUrl = String(reader.result || '');
+      if (file.size <= 350 * 1024 && !rawDataUrl.startsWith('data:image/svg')) {
+        setStuForm((f) => ({ ...f, foto: rawDataUrl }));
+        notify('info', `Foto "${file.name}" siap disimpan.`);
+        return;
+      }
+      if (rawDataUrl.startsWith('data:image/svg')) {
+        setStuForm((f) => ({ ...f, foto: rawDataUrl }));
+        notify('info', `Foto "${file.name}" siap disimpan.`);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 320;
+        const ratio = Math.min(maxSide / img.width, maxSide / img.height, 1);
+        const w = Math.max(1, Math.round(img.width * ratio));
+        const h = Math.max(1, Math.round(img.height * ratio));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          setStuForm((f) => ({ ...f, foto: rawDataUrl }));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const compressed = canvas.toDataURL('image/jpeg', 0.84);
+        setStuForm((f) => ({ ...f, foto: compressed }));
+        notify('info', `Foto "${file.name}" dikompresi otomatis & siap disimpan.`);
+      };
+      img.onerror = () => {
+        notify('warning', 'Berkas gambar tidak dapat diproses.');
+      };
+      img.src = rawDataUrl;
     };
     reader.readAsDataURL(file);
   };
@@ -1596,7 +1625,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <Gamepad2 className="w-4 h-4 text-[#D97706]" />
                       Uji Arena Permainan
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5">
                       <button
                         type="button"
                         onClick={() => onTestGame('platformer')}
@@ -1617,6 +1646,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         className="py-2 px-2 rounded-lg bg-[#FDF6E3] hover:bg-[#F59E0B]/25 border border-[#D8CEB4] text-[11px] font-semibold"
                       >
                         Benteng
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onTestGame('direct')}
+                        className="py-2 px-2 rounded-lg bg-[#F0FDF4] hover:bg-[#D1FAE5] border border-[#86EFAC] text-[#14532D] text-[11px] font-semibold"
+                      >
+                        Tanpa Game
                       </button>
                     </div>
                   </div>
@@ -1826,6 +1862,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       className="w-full py-2 px-3 rounded-xl bg-[#FDF6E3] hover:bg-[#F59E0B]/20 border border-[#D8CEB4] text-xs font-semibold text-left"
                     >
                       Uji Mode 3 — Benteng Cendekia (Lane Defense)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onTestGame('direct')}
+                      className="w-full py-2 px-3 rounded-xl bg-[#F0FDF4] hover:bg-[#D1FAE5] border border-[#86EFAC] text-[#14532D] text-xs font-semibold text-left"
+                    >
+                      Uji Mode 4 — Mode Fokus (Kerjakan Soal Tanpa Game)
                     </button>
                   </div>
                 </div>
@@ -2053,12 +2096,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-[#40594D] mb-1">
-                        Foto (URL atau Unggah Gambar)
+                        Foto (URL / Google Drive atau Unggah Gambar)
                       </label>
                       <div className="flex items-center gap-2">
+                        <StudentAvatar
+                          name={stuForm.name || 'Siswa'}
+                          foto={stuForm.foto}
+                          className="w-9 h-9 rounded-full border border-[#D8CEB4]"
+                          textClassName="text-xs"
+                        />
                         <input
                           type="text"
-                          placeholder="https://... atau unggah foto"
+                          placeholder="https://... (atau link Google Drive) / unggah foto"
                           value={stuForm.foto}
                           onChange={(e) => setStuForm((f) => ({ ...f, foto: e.target.value }))}
                           className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#D8CEB4] text-sm"
@@ -2194,13 +2243,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </thead>
                     <tbody className="divide-y divide-[#F0E9D4]">
                       {filteredStudents.map((s) => {
-                        const safeFoto = sanitizeUrl(s.foto);
-                        const initials = s.name
-                          .split(' ')
-                          .slice(0, 2)
-                          .map((w) => w[0] || '')
-                          .join('')
-                          .toUpperCase();
                         const isChecked = selectedStudentIds.includes(s.id);
                         const isEditing = editingStudentId === s.id;
                         return (
@@ -2226,18 +2268,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               />
                             </td>
                             <td className="py-2.5 px-2.5">
-                              {safeFoto ? (
-                                <img
-                                  src={safeFoto}
-                                  alt={s.name}
-                                  referrerPolicy="no-referrer"
-                                  className="w-8 h-8 rounded-full object-cover border border-[#D8CEB4]"
-                                />
-                              ) : (
-                                <div className="w-8 h-8 rounded-full bg-[#1B4332] text-[#FDE68A] font-bold text-[11px] flex items-center justify-center">
-                                  {initials}
-                                </div>
-                              )}
+                              <StudentAvatar
+                                name={s.name}
+                                foto={s.foto}
+                                className="w-8 h-8 rounded-full border border-[#D8CEB4]"
+                                textClassName="text-[11px]"
+                              />
                             </td>
                             <td className="py-2.5 px-2.5 font-mono tabular-nums">{s.absentNo}</td>
                             <td className="py-2.5 px-2.5 font-mono tabular-nums whitespace-nowrap">

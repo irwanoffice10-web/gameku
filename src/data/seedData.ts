@@ -11,6 +11,25 @@ import { simpleHash } from '../utils/security';
 import { SOSIOLOGI_X_PACKAGES } from './sosiologiKelasX';
 import { SOSIOLOGI_XI_PACKAGES } from './sosiologiKelasXI';
 
+function createStudentAvatarSvg(
+  initials: string,
+  isFemale: boolean,
+  variant: number
+): string {
+  const bgs = ['#D8F3DC', '#FEF3C7', '#E0F2FE', '#FCE7F3', '#EDE9FE', '#DCFCE7'];
+  const shirts = ['#1B4332', '#B45309', '#0369A1', '#9D174D', '#4338CA', '#15803D'];
+  const skins = ['#F1C27D', '#E0AC69', '#F5CBA7'];
+  const bg = bgs[variant % bgs.length];
+  const shirt = shirts[variant % shirts.length];
+  const skin = skins[variant % skins.length];
+  const hair = isFemale ? '#1F2937' : '#111827';
+  const hairShape = isFemale
+    ? `<path d="M26 42c0-15 10-25 22-25s22 10 22 25v16c-4-4-7-10-7-16 0-9-6-14-15-14s-15 5-15 14c0 6-3 12-7 16V42z" fill="${hair}"/><circle cx="48" cy="18" r="7" fill="${hair}"/>`
+    : `<path d="M28 40c0-13 9-22 20-22s20 9 20 22c-3-6-9-9-20-9s-17 3-20 9z" fill="${hair}"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96"><rect width="96" height="96" rx="48" fill="${bg}"/><path d="M18 96c2-18 14-27 30-27s28 9 30 27H18z" fill="${shirt}"/><rect x="42" y="58" width="12" height="14" rx="5" fill="${skin}"/><circle cx="48" cy="44" r="18" fill="${skin}"/>${hairShape}<circle cx="42" cy="45" r="2.2" fill="#1F2937"/><circle cx="54" cy="45" r="2.2" fill="#1F2937"/><path d="M43 52c3 3 7 3 10 0" stroke="#9A3412" stroke-width="2" fill="none" stroke-linecap="round"/><text x="80" y="20" text-anchor="end" font-family="sans-serif" font-size="10" font-weight="700" fill="${shirt}" opacity="0.55">${initials}</text></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
 export const SEED_STUDENTS: Student[] = [
   {
     id: 'stu-x-1',
@@ -23,7 +42,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Semarang',
     tanggalLahir: '2010-03-14',
     email: 'raka.pratama@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('RP', false, 0),
     alamat: 'Jl. Pandanaran No. 42, Semarang',
     noHp: '081234560101',
     jenisKelamin: 'L',
@@ -43,7 +62,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Yogyakarta',
     tanggalLahir: '2010-07-21',
     email: 'nadia.kusuma@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('NK', true, 1),
     alamat: 'Jl. Kaliurang Km 5, Sleman',
     noHp: '081234560102',
     jenisKelamin: 'P',
@@ -63,7 +82,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Surakarta',
     tanggalLahir: '2010-11-05',
     email: 'dimas.arya@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('DA', false, 2),
     alamat: 'Jl. Slamet Riyadi No. 118, Surakarta',
     noHp: '081234560103',
     jenisKelamin: 'L',
@@ -83,7 +102,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Bandung',
     tanggalLahir: '2009-02-19',
     email: 'siti.aulia@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('SA', true, 3),
     alamat: 'Jl. Dago Asri No. 19, Bandung',
     noHp: '081234560201',
     jenisKelamin: 'P',
@@ -103,7 +122,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Surabaya',
     tanggalLahir: '2009-06-09',
     email: 'bagas.mahendra@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('BM', false, 4),
     alamat: 'Jl. Darmo Permai Selatan No. 8, Surabaya',
     noHp: '081234560202',
     jenisKelamin: 'L',
@@ -123,7 +142,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Malang',
     tanggalLahir: '2009-09-27',
     email: 'kirana.dewi@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('KD', true, 5),
     alamat: 'Jl. Ijen Boulevard No. 31, Malang',
     noHp: '081234560203',
     jenisKelamin: 'P',
@@ -143,7 +162,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Jakarta',
     tanggalLahir: '2008-01-12',
     email: 'fajar.nugroho@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('FN', false, 0),
     alamat: 'Jl. Tebet Raya No. 74, Jakarta Selatan',
     noHp: '081234560301',
     jenisKelamin: 'L',
@@ -163,7 +182,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Bogor',
     tanggalLahir: '2008-05-30',
     email: 'alya.maharani@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('AM', true, 1),
     alamat: 'Jl. Pajajaran No. 51, Bogor',
     noHp: '081234560302',
     jenisKelamin: 'P',
@@ -183,7 +202,7 @@ export const SEED_STUDENTS: Student[] = [
     tempatLahir: 'Medan',
     tanggalLahir: '2008-10-18',
     email: 'kevin.haryanto@siswa.nusaquest.sch.id',
-    foto: '',
+    foto: createStudentAvatarSvg('KH', false, 2),
     alamat: 'Jl. Diponegoro No. 14, Medan',
     noHp: '081234560303',
     jenisKelamin: 'L',

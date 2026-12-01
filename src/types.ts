@@ -1,6 +1,6 @@
 export type GradeLevel = 'X' | 'XI' | 'XII';
 export type TargetClass = GradeLevel | 'Semua';
-export type GameMode = 'platformer' | 'slingshot' | 'defense';
+export type GameMode = 'platformer' | 'slingshot' | 'defense' | 'direct';
 export type GamePolicy = 'free' | 'locked_by_grade';
 export type CognitiveLevel = 'C4' | 'C5' | 'C6';
 export type QuestionType = 'PG' | 'PGK' | 'BS';

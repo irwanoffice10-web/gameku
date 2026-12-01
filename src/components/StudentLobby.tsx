@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
+  ClipboardCheck,
   Compass,
   Crosshair,
   FileText,
@@ -20,7 +21,8 @@ import {
   QuestionPackage,
   Student,
 } from '../types';
-import { getRecommendedGameMode, isWithinSchedule, sanitizeUrl } from '../utils/security';
+import { getRecommendedGameMode, isWithinSchedule } from '../utils/security';
+import { StudentAvatar } from './StudentAvatar';
 
 interface StudentLobbyProps {
   student: Student;
@@ -38,7 +40,7 @@ const GAME_MODES: {
   id: GameMode;
   title: string;
   subtitle: string;
-  recommendedFor: 'X' | 'XI' | 'XII';
+  recommendedFor?: 'X' | 'XI' | 'XII';
   desc: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
@@ -66,6 +68,13 @@ const GAME_MODES: {
     desc: 'Kumpulkan Orb Cahaya, tempatkan penembak kristal di 4 jalur benteng, dan klik Pembawa Prasasti (?) untuk Ultimate!',
     icon: Shield,
   },
+  {
+    id: 'direct',
+    title: 'Mode Fokus — Kerjakan Langsung',
+    subtitle: 'Latihan & Ujian Tanpa Game',
+    desc: 'Mengerjakan dan mencoba seluruh butir soal TKA secara langsung dengan navigasi nomor soal, stimulus tabel, dan pembahasan instan tanpa bermain game.',
+    icon: ClipboardCheck,
+  },
 ];
 
 export const StudentLobby: React.FC<StudentLobbyProps> = ({
@@ -91,7 +100,9 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
   );
 
   const effectiveMode =
-    settings.gamePolicy === 'locked_by_grade' ? recommendedMode : selectedMode;
+    settings.gamePolicy === 'locked_by_grade' && selectedMode !== 'direct'
+      ? recommendedMode
+      : selectedMode;
 
   const canStart = Boolean(assignedPackage && assignedPackage.questions.length > 0 && schedule.allowed);
 
@@ -136,23 +147,12 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
           <div className="lg:col-span-2 bg-[#1B4332] text-[#FDF6E3] rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-start gap-4">
-                {sanitizeUrl(student.foto) ? (
-                  <img
-                    src={sanitizeUrl(student.foto)}
-                    alt={student.name}
-                    referrerPolicy="no-referrer"
-                    className="w-14 h-14 rounded-2xl object-cover border-2 border-[#F59E0B] shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-2xl bg-[#F59E0B] text-[#1B4332] font-display font-bold text-xl flex items-center justify-center shrink-0">
-                    {student.name
-                      .split(' ')
-                      .slice(0, 2)
-                      .map((w) => w[0] || '')
-                      .join('')
-                      .toUpperCase()}
-                  </div>
-                )}
+                <StudentAvatar
+                  name={student.name}
+                  foto={student.foto}
+                  className="w-16 h-16 rounded-2xl border-2 border-[#F59E0B]"
+                  textClassName="text-xl"
+                />
                 <div>
                   <div className="text-xs font-medium text-[#FDE68A]">
                     Peserta {student.status || 'Aktif'} · NIS {student.nis} / NISN {student.nisn}
@@ -260,12 +260,13 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {GAME_MODES.map((g) => {
               const Icon = g.icon;
               const isRec = g.recommendedFor === student.grade;
               const isSelected = effectiveMode === g.id;
-              const isLockedOut = settings.gamePolicy === 'locked_by_grade' && !isRec;
+              const isLockedOut =
+                settings.gamePolicy === 'locked_by_grade' && g.id !== 'direct' && !isRec;
 
               return (
                 <button

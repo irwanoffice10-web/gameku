@@ -34,7 +34,7 @@ const KEYS = {
   SEED_REV: 'nusaquest_tka_seed_rev',
 };
 
-const CURRENT_SEED_REV = 'sosiologi_all_6pkg_v2';
+const CURRENT_SEED_REV = 'sosiologi_all_6pkg_v3';
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -129,6 +129,22 @@ function ensureSosiologiSeedSync(): void {
       localStorage.setItem(KEYS.RESULTS, JSON.stringify(SEED_RESULTS));
     }
 
+    const existingStudentsRaw = localStorage.getItem(KEYS.STUDENTS);
+    if (existingStudentsRaw) {
+      const parsedStudents = JSON.parse(existingStudentsRaw) as Student[];
+      const seedPhotoById = new Map(SEED_STUDENTS.map((s) => [s.id, s.foto]));
+      const backfilled = parsedStudents.map((s) => {
+        const seedFoto = seedPhotoById.get(s.id);
+        if ((!s.foto || !s.foto.trim()) && seedFoto) {
+          return { ...s, foto: seedFoto };
+        }
+        return s;
+      });
+      localStorage.setItem(KEYS.STUDENTS, JSON.stringify(backfilled));
+    } else {
+      localStorage.setItem(KEYS.STUDENTS, JSON.stringify(SEED_STUDENTS));
+    }
+
     localStorage.setItem(KEYS.SEED_REV, CURRENT_SEED_REV);
   } catch {
     // Ignore storage issues safely
@@ -136,7 +152,10 @@ function ensureSosiologiSeedSync(): void {
 }
 
 export const storage = {
-  getStudents: (): Student[] => readJson<Student[]>(KEYS.STUDENTS, SEED_STUDENTS),
+  getStudents: (): Student[] => {
+    ensureSosiologiSeedSync();
+    return readJson<Student[]>(KEYS.STUDENTS, SEED_STUDENTS);
+  },
   saveStudents: (list: Student[]): void => writeJson(KEYS.STUDENTS, list),
 
   getMaterials: (): MaterialItem[] => {

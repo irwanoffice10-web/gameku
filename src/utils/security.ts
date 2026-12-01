@@ -12,13 +12,16 @@ export function escapeHtml(input: unknown): string {
 
 export function sanitizeUrl(rawUrl: string | undefined): string {
   if (!rawUrl) return '';
-  const trimmed = rawUrl.trim();
+  let trimmed = rawUrl.trim();
   if (!trimmed) return '';
   if (trimmed.startsWith('data:application/pdf') || trimmed.startsWith('data:image/')) {
     return trimmed;
   }
   if (trimmed.startsWith('/assets/') && !trimmed.includes('..') && !trimmed.includes('\\')) {
     return trimmed;
+  }
+  if (/^(drive|docs)\.google\.com\//i.test(trimmed)) {
+    trimmed = `https://${trimmed}`;
   }
   try {
     const parsed = new URL(trimmed);
@@ -29,6 +32,28 @@ export function sanitizeUrl(rawUrl: string | undefined): string {
     return '';
   }
   return '';
+}
+
+export function resolveStudentPhotoUrl(rawUrl: string | undefined): string {
+  const safe = sanitizeUrl(rawUrl);
+  if (!safe) return '';
+  if (safe.startsWith('data:image/') || safe.startsWith('/assets/')) {
+    return safe;
+  }
+  try {
+    const parsed = new URL(safe);
+    if (parsed.hostname.toLowerCase().includes('drive.google.com')) {
+      const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      const idParam = parsed.searchParams.get('id');
+      const fileId = fileMatch?.[1] || idParam;
+      if (fileId) {
+        return `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`;
+      }
+    }
+  } catch {
+    return safe;
+  }
+  return safe;
 }
 
 export function formatTimeMMSS(totalSeconds: number): string {
@@ -102,6 +127,8 @@ export function getGameModeLabel(mode: GameMode): string {
       return 'Ketapel Prasasti (Slingshot)';
     case 'defense':
       return 'Benteng Cendekia (Lane Defense)';
+    case 'direct':
+      return 'Ujian Langsung (Tanpa Game)';
   }
 }
 
