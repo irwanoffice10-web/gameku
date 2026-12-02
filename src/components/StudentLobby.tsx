@@ -27,6 +27,10 @@ import heroStorybookImg from '../assets/images/hero_nusaquest_storybook_17961523
 import featuredIslandImg from '../assets/images/featured_nusaquest_island_1796152363972.jpg';
 import librarySosioXImg from '../assets/images/library_sosiologi_x_1796152363907.jpg';
 import librarySosioXiImg from '../assets/images/library_sosiologi_xi_1796152365192.jpg';
+import iconEkspedisiImg from '../assets/images/icon_ekspedisi_rimba_1796198807570.jpg';
+import iconKetapelImg from '../assets/images/icon_ketapel_prasasti_1796198811222.jpg';
+import iconBentengImg from '../assets/images/icon_benteng_cendekia_1796198811040.jpg';
+import iconFokusImg from '../assets/images/icon_mode_fokus_1796198809342.jpg';
 import {
   ExamResult,
   ExamSettings,
@@ -69,6 +73,7 @@ const GAME_MODES: {
   recommendedFor?: 'X' | 'XI' | 'XII';
   desc: string;
   icon: React.FC<{ className?: string }>;
+  image: string;
   cardBg: string;
   iconBg: string;
   iconText: string;
@@ -82,6 +87,7 @@ const GAME_MODES: {
     recommendedFor: 'X',
     desc: 'Lompati tebing hutan, kumpulkan permata, hindari penjaga, dan sundul Kotak Prasasti (?) untuk menjawab soal TKA.',
     icon: Compass,
+    image: iconEkspedisiImg,
     cardBg: 'bg-[#F5F3FF]',
     iconBg: 'bg-[#EDE9FE]',
     iconText: 'text-[#6D28D9]',
@@ -95,6 +101,7 @@ const GAME_MODES: {
     recommendedFor: 'XI',
     desc: 'Tarik ketapel batu energi dengan lintasan parabola untuk meruntuhkan benteng kayu dan memecahkan Peti Prasasti (?).',
     icon: Crosshair,
+    image: iconKetapelImg,
     cardBg: 'bg-[#FFF1F2]',
     iconBg: 'bg-[#FFE4E6]',
     iconText: 'text-[#E11D48]',
@@ -108,6 +115,7 @@ const GAME_MODES: {
     recommendedFor: 'XII',
     desc: 'Kumpulkan Orb Cahaya, tempatkan penembak kristal di 4 jalur benteng, dan klik Pembawa Prasasti (?) untuk Ultimate!',
     icon: Shield,
+    image: iconBentengImg,
     cardBg: 'bg-[#F0FDF4]',
     iconBg: 'bg-[#DCFCE7]',
     iconText: 'text-[#15803D]',
@@ -120,6 +128,7 @@ const GAME_MODES: {
     subtitle: 'Latihan Soal Langsung',
     desc: 'Mengerjakan dan mencoba seluruh butir soal TKA secara langsung dengan navigasi nomor soal, stimulus tabel, dan pembahasan instan.',
     icon: ClipboardCheck,
+    image: iconFokusImg,
     cardBg: 'bg-[#FFFBEB]',
     iconBg: 'bg-[#FEF3C7]',
     iconText: 'text-[#B45309]',
@@ -169,6 +178,7 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
   const [leaderboardScope, setLeaderboardScope] = useState<'grade' | 'all'>('grade');
   const [logoFailed, setLogoFailed] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [failedTiles, setFailedTiles] = useState<Record<string, boolean>>({});
 
   const branding = resolvePortalBranding(settings);
   const showCustomLogo = Boolean(branding.brandLogoUrl && !logoFailed);
@@ -378,7 +388,7 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="p-5 space-y-6 overflow-y-auto">
+        <div className="p-5 space-y-5 overflow-y-auto">
           {/* Brand Lockup */}
           <div className="flex items-center justify-between gap-2">
             <button
@@ -414,6 +424,44 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Student Profile Card positioned right ABOVE Beranda */}
+          <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
+            <div className="flex items-center gap-3">
+              <StudentAvatar
+                name={student.name}
+                foto={student.foto}
+                className="w-11 h-11 rounded-full border-2 border-[#BFDBFE] shrink-0"
+                textClassName="text-sm"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold text-[#0F172A] leading-snug line-clamp-2">
+                  {student.name}
+                </div>
+                <div className="text-[11px] font-medium text-[#64748B] mt-0.5 tabular-nums">
+                  Kelas {student.className || student.grade} · Absen {student.absentNo}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0]">
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-[#EFF6FF] border border-[#E2E8F0] text-[11px] font-semibold text-[#475569] hover:text-[#1D4ED8] inline-flex items-center justify-center gap-1 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Depan
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-red-50 border border-[#E2E8F0] hover:border-red-200 text-[11px] font-semibold text-[#475569] hover:text-red-600 inline-flex items-center justify-center gap-1 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Logout
+              </button>
+            </div>
           </div>
 
           {/* Nav Links */}
@@ -458,13 +506,15 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
           </nav>
         </div>
 
-        {/* Bottom Highlight Card + Student Profile */}
-        <div className="p-4 space-y-3 border-t border-[#E2E8F0]">
-          {/* Mode Fokus Highlight Card */}
+        {/* Bottom Highlight Card */}
+        <div className="p-4 border-t border-[#E2E8F0]">
           <div className="p-4 rounded-2xl bg-[#F0F7FF] border border-[#DBEAFE] space-y-2.5 text-center">
-            <div className="w-10 h-10 rounded-full bg-[#FEF3C7] text-[#D97706] mx-auto flex items-center justify-center">
-              <ClipboardCheck className="w-5 h-5" />
-            </div>
+            <img
+              src={iconFokusImg}
+              alt="Mode Fokus"
+              referrerPolicy="no-referrer"
+              className="w-12 h-12 rounded-2xl object-cover mx-auto border-2 border-white shadow-xs"
+            />
             <div>
               <div className="font-display font-bold text-sm text-[#0F172A]">Mode Fokus</div>
               <p className="text-[11px] text-[#475569] mt-0.5 leading-snug">
@@ -483,44 +533,6 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
             >
               Pilih Paket Soal
             </button>
-          </div>
-
-          {/* Student Profile Footer */}
-          <div className="pt-1 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <StudentAvatar
-                name={student.name}
-                foto={student.foto}
-                className="w-10 h-10 rounded-full border border-[#DBEAFE] shrink-0"
-                textClassName="text-xs"
-              />
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-[#0F172A] truncate">
-                  {student.name}
-                </div>
-                <div className="text-[11px] text-[#64748B] truncate tabular-nums">
-                  Kelas {student.className || student.grade} · Absen {student.absentNo}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={onBackHome}
-                title="Halaman Depan"
-                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onLogout}
-                title="Logout Siswa"
-                className="p-1.5 rounded-lg text-[#64748B] hover:text-red-600 hover:bg-red-50"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
           </div>
         </div>
       </aside>
@@ -786,30 +798,48 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
                               : `${g.cardBg} ${g.accentBorder} hover:shadow-sm cursor-pointer`
                           }`}
                         >
-                          <div className="flex items-start gap-3">
-                            <div
-                              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                                isLockedOut ? 'bg-slate-200 text-slate-400' : `${g.iconBg} ${g.iconText}`
-                              }`}
-                            >
-                              <Icon className="w-5 h-5" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="font-bold text-sm text-[#0F172A] truncate">
-                                {g.shortTitle}
-                              </div>
-                              <div className="text-[11px] text-[#475569] truncate">
-                                {g.subtitle}
-                              </div>
-                              {isRec && !isLockedOut && (
-                                <div className="text-[11px] font-bold text-[#2563EB] mt-0.5">
-                                  Rekomendasi Kelas {student.grade}
+                          <div className="space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              {!failedTiles[g.id] ? (
+                                <img
+                                  src={g.image}
+                                  alt={g.shortTitle}
+                                  referrerPolicy="no-referrer"
+                                  onError={() =>
+                                    setFailedTiles((prev) => ({ ...prev, [g.id]: true }))
+                                  }
+                                  className={`w-14 h-14 rounded-2xl object-cover shrink-0 border-2 border-white shadow-xs ${
+                                    isLockedOut ? 'grayscale opacity-50' : ''
+                                  }`}
+                                />
+                              ) : (
+                                <div
+                                  className={`w-14 h-14 rounded-2xl flex items-center justify-center shrink-0 border-2 border-white shadow-xs ${
+                                    isLockedOut
+                                      ? 'bg-slate-200 text-slate-400'
+                                      : `${g.iconBg} ${g.iconText}`
+                                  }`}
+                                >
+                                  <Icon className="w-6 h-6" />
                                 </div>
                               )}
+                              {isRec && !isLockedOut && (
+                                <span className="text-[11px] font-bold text-[#2563EB] text-right leading-tight">
+                                  Rekomendasi<br />Kelas {student.grade}
+                                </span>
+                              )}
+                            </div>
+                            <div>
+                              <div className="font-display font-bold text-sm text-[#0F172A] leading-snug">
+                                {g.shortTitle}
+                              </div>
+                              <div className="text-[11px] text-[#475569] mt-0.5 leading-snug">
+                                {g.subtitle}
+                              </div>
                             </div>
                           </div>
 
-                          <div className="flex items-center justify-between pt-1 border-t border-black/5">
+                          <div className="flex items-center justify-between pt-2 border-t border-black/5">
                             {isLockedOut ? (
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold">
                                 <Lock className="w-3 h-3" /> Jenjang Lain
@@ -1129,13 +1159,29 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <div
-                            className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
-                              isLockedOut ? 'bg-slate-200 text-slate-400' : `${g.iconBg} ${g.iconText}`
-                            }`}
-                          >
-                            <Icon className="w-6 h-6" />
-                          </div>
+                          {!failedTiles[g.id] ? (
+                            <img
+                              src={g.image}
+                              alt={g.shortTitle}
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedTiles((prev) => ({ ...prev, [g.id]: true }))
+                              }
+                              className={`w-16 h-16 rounded-2xl object-cover border-2 border-white shadow-xs ${
+                                isLockedOut ? 'grayscale opacity-50' : ''
+                              }`}
+                            />
+                          ) : (
+                            <div
+                              className={`w-16 h-16 rounded-2xl flex items-center justify-center border-2 border-white shadow-xs ${
+                                isLockedOut
+                                  ? 'bg-slate-200 text-slate-400'
+                                  : `${g.iconBg} ${g.iconText}`
+                              }`}
+                            >
+                              <Icon className="w-7 h-7" />
+                            </div>
+                          )}
                           {isLockedOut ? (
                             <span className="inline-flex items-center gap-1 text-xs font-semibold">
                               <Lock className="w-3.5 h-3.5" /> Khusus Jenjang Lain

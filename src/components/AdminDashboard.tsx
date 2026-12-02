@@ -32,6 +32,11 @@ import {
 } from 'lucide-react';
 import featuredIslandImg from '../assets/images/featured_nusaquest_island_1796152363972.jpg';
 import librarySosioXImg from '../assets/images/library_sosiologi_x_1796152363907.jpg';
+import iconEkspedisiImg from '../assets/images/icon_ekspedisi_rimba_1796198807570.jpg';
+import iconBentengImg from '../assets/images/icon_benteng_cendekia_1796198811040.jpg';
+import iconFokusImg from '../assets/images/icon_mode_fokus_1796198809342.jpg';
+import iconModulMateriImg from '../assets/images/icon_modul_materi_1796198810589.jpg';
+import iconAnalisisDataImg from '../assets/images/icon_analisis_data_1796198809593.jpg';
 import {
   ActiveAdminSession,
   CognitiveLevel,
@@ -122,6 +127,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [headerSearch, setHeaderSearch] = useState('');
   const [logoFailed, setLogoFailed] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [failedTileIcons, setFailedTileIcons] = useState<Record<string, boolean>>({});
   const [nowClock, setNowClock] = useState(() => new Date());
   const topFormRef = useRef<HTMLDivElement | null>(null);
 
@@ -133,6 +139,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [studentSearch, setStudentSearch] = useState('');
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
   const [stuForm, setStuForm] = useState({
     nis: '',
     nisn: '',
@@ -234,6 +241,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setDraftSettings(settings);
     setWebhookInput(settings.webhookUrl || '');
   }, [settings]);
+
+  useEffect(() => {
+    if (!studentModalOpen) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setStudentModalOpen(false);
+        resetStuForm();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [studentModalOpen]);
 
   const schedulePreview = isWithinSchedule(draftSettings, nowClock);
   const selectedPkg = packages.find((p) => p.id === selectedPkgId) || packages[0];
@@ -342,6 +361,152 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
+  const closeStudentModal = () => {
+    setStudentModalOpen(false);
+    resetStuForm();
+  };
+
+  const openCreateStudentModal = () => {
+    resetStuForm();
+    setStudentModalOpen(true);
+  };
+
+  const normalizeDateToISO = (raw: unknown): string => {
+    if (raw === null || raw === undefined || raw === '') return '';
+    if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+      const y = raw.getFullYear();
+      const m = String(raw.getMonth() + 1).padStart(2, '0');
+      const d = String(raw.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+    const str = String(raw).trim();
+    if (!str || str === '-' || str.toLowerCase() === 'null') return '';
+
+    // Excel serial number (e.g. 39814 or 40251.5)
+    if (/^\d{4,6}(\.\d+)?$/.test(str)) {
+      const num = Math.floor(Number(str));
+      if (num >= 1000 && num <= 100000) {
+        const parsed = XLSX.SSF.parse_date_code(num);
+        if (parsed && parsed.y && parsed.m && parsed.d) {
+          return `${String(parsed.y).padStart(4, '0')}-${String(parsed.m).padStart(2, '0')}-${String(parsed.d).padStart(2, '0')}`;
+        }
+      }
+    }
+
+    // YYYYMMDD (8 digits)
+    const compactIso = str.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (compactIso) {
+      const m = Number(compactIso[2]);
+      const d = Number(compactIso[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return `${compactIso[1]}-${compactIso[2]}-${compactIso[3]}`;
+      }
+    }
+
+    // YYYY-MM-DD / YYYY/MM/DD / YYYY.MM.DD (with optional timestamp)
+    const isoMatch = str.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/);
+    if (isoMatch) {
+      const y = isoMatch[1];
+      const m = Number(isoMatch[2]);
+      const d = Number(isoMatch[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+    }
+
+    // Strip optional city prefix like "Kudus, 14-05-2010" or "Kudus, 14 Mei 2010"
+    const cleaned = str.includes(',') ? str.slice(str.lastIndexOf(',') + 1).trim() : str;
+
+    // DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY (or MM/DD/YYYY if middle > 12)
+    const dmy4 = cleaned.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?:\s.*)?$/);
+    if (dmy4) {
+      const a = Number(dmy4[1]);
+      const b = Number(dmy4[2]);
+      const y = dmy4[3];
+      if (b >= 1 && b <= 12 && a >= 1 && a <= 31) {
+        return `${y}-${String(b).padStart(2, '0')}-${String(a).padStart(2, '0')}`;
+      }
+      if (a >= 1 && a <= 12 && b >= 13 && b <= 31) {
+        return `${y}-${String(a).padStart(2, '0')}-${String(b).padStart(2, '0')}`;
+      }
+    }
+
+    // DD/MM/YY or DD-MM-YY
+    const dmy2 = cleaned.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/);
+    if (dmy2) {
+      const a = Number(dmy2[1]);
+      const b = Number(dmy2[2]);
+      const yy = Number(dmy2[3]);
+      const y = String(yy >= 40 ? 1900 + yy : 2000 + yy);
+      if (b >= 1 && b <= 12 && a >= 1 && a <= 31) {
+        return `${y}-${String(b).padStart(2, '0')}-${String(a).padStart(2, '0')}`;
+      }
+      if (a >= 1 && a <= 12 && b >= 13 && b <= 31) {
+        return `${y}-${String(a).padStart(2, '0')}-${String(b).padStart(2, '0')}`;
+      }
+    }
+
+    // Indonesian & English month names: "14 Mei 2010", "14-Agustus-2009", "May 14, 2010"
+    const monthMap: Record<string, number> = {
+      jan: 1, januari: 1, january: 1,
+      feb: 2, februari: 2, pebruari: 2, february: 2,
+      mar: 3, maret: 3, march: 3,
+      apr: 4, april: 4,
+      mei: 5, may: 5,
+      jun: 6, juni: 6, june: 6,
+      jul: 7, juli: 7, july: 7,
+      agu: 8, agt: 8, agustus: 8, aug: 8, august: 8,
+      sep: 9, sept: 9, september: 9,
+      okt: 10, oktober: 10, oct: 10, october: 10,
+      nov: 11, nop: 11, november: 11, nopember: 11,
+      des: 12, desember: 12, dec: 12, december: 12,
+    };
+
+    const dmyText = cleaned.match(/^(\d{1,2})[\s\-/.]+([a-zA-Z]+)[\s\-/.,]+(\d{4})$/);
+    if (dmyText) {
+      const d = Number(dmyText[1]);
+      const m = monthMap[dmyText[2].toLowerCase()];
+      const y = dmyText[3];
+      if (m && d >= 1 && d <= 31) {
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+    }
+
+    const mdyText = str.match(/^([a-zA-Z]+)[\s\-/.]+(\d{1,2})[\s,]+(\d{4})$/);
+    if (mdyText) {
+      const m = monthMap[mdyText[1].toLowerCase()];
+      const d = Number(mdyText[2]);
+      const y = mdyText[3];
+      if (m && d >= 1 && d <= 31) {
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+    }
+
+    const parsed = new Date(str);
+    if (!Number.isNaN(parsed.getTime()) && parsed.getFullYear() >= 1950 && parsed.getFullYear() <= 2100) {
+      const y = parsed.getFullYear();
+      const m = String(parsed.getMonth() + 1).padStart(2, '0');
+      const d = String(parsed.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    return '';
+  };
+
+  const normalizeGender = (raw?: unknown): string => {
+    const up = String(raw || '').trim().toUpperCase();
+    if (up === 'P' || up.startsWith('PEREMPUAN') || up.startsWith('WANITA') || up === 'F') return 'P';
+    return 'L';
+  };
+
+  const normalizeStatus = (raw?: unknown): string => {
+    const low = String(raw || '').trim().toLowerCase();
+    if (low === 'nonaktif' || low === 'non-aktif' || low === 'tidak aktif' || low === 'inactive') {
+      return 'Nonaktif';
+    }
+    return 'Aktif';
+  };
+
   const loadStudentForEdit = (s: Student) => {
     setEditingStudentId(s.id);
     setStuForm({
@@ -352,18 +517,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       className: s.className || s.grade,
       absentNo: s.absentNo,
       tempatLahir: s.tempatLahir || '',
-      tanggalLahir: s.tanggalLahir || '',
+      tanggalLahir: normalizeDateToISO(s.tanggalLahir),
       email: s.email || '',
       foto: s.foto || '',
       alamat: s.alamat || '',
       noHp: s.noHp || '',
-      jenisKelamin: s.jenisKelamin || 'L',
-      status: s.status || 'Aktif',
+      jenisKelamin: normalizeGender(s.jenisKelamin),
+      status: normalizeStatus(s.status),
       waliKelas: s.waliKelas || '',
       guruBk: s.guruBk || '',
       tahunAjaran: s.tahunAjaran || '2026/2027',
     });
-    scrollToEditor();
+    setStudentModalOpen(true);
   };
 
   const handleStudentPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -455,6 +620,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       notify('success', 'Siswa baru berhasil ditambahkan.');
     }
     resetStuForm();
+    setStudentModalOpen(false);
   };
 
   const handleBulkDeleteStudents = () => {
@@ -468,6 +634,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         onSaveStudents(students.filter((s) => !selectedStudentIds.includes(s.id)));
         if (editingStudentId && selectedStudentIds.includes(editingStudentId)) {
           resetStuForm();
+          setStudentModalOpen(false);
         }
         setSelectedStudentIds([]);
         notify('info', 'Data siswa terpilih berhasil dihapus.');
@@ -546,40 +713,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const wb = XLSX.read(buf, { type: 'array' });
       const ws = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws);
-      const pick = (r: Record<string, unknown>, keys: string[]): string => {
-        for (const k of keys) {
-          if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') {
-            return String(r[k]).trim();
+      const normKey = (key: string) => key.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+      const pickRaw = (r: Record<string, unknown>, keys: string[]): unknown => {
+        const entryMap = new Map<string, unknown>();
+        for (const [k, v] of Object.entries(r)) {
+          if (v !== undefined && v !== null && String(v).trim() !== '') {
+            entryMap.set(normKey(k), v);
           }
         }
+        for (const k of keys) {
+          const val = entryMap.get(normKey(k));
+          if (val !== undefined) return val;
+        }
         return '';
+      };
+      const pick = (r: Record<string, unknown>, keys: string[]): string => {
+        const val = pickRaw(r, keys);
+        return val !== undefined && val !== null ? String(val).trim() : '';
       };
 
       const imported: Student[] = rows
         .map((r, idx) => {
-          const kelasRaw = pick(r, ['Kelas', 'kelas', 'KELAS']) || 'X';
+          const kelasRaw = pick(r, ['Kelas', 'Rombel', 'KelasRombel']) || 'X';
           const grade = parseGradeFromKelas(kelasRaw);
+          const rawBirth = pickRaw(r, [
+            'Tanggal Lahir',
+            'Tgl Lahir',
+            'TanggalLahir',
+            'TglLahir',
+            'BirthDate',
+          ]);
+          const parsedBirth = normalizeDateToISO(rawBirth) || (rawBirth ? String(rawBirth).trim() : '');
           return {
             id: `stu-imp-${Date.now()}-${idx}`,
-            nis: pick(r, ['NIS', 'nis']),
-            nisn: pick(r, ['NISN', 'nisn']),
-            name: pick(r, ['Nama', 'nama', 'NAMA', 'Nama Lengkap', 'NamaLengkap']),
+            nis: pick(r, ['NIS']),
+            nisn: pick(r, ['NISN']),
+            name: pick(r, ['Nama', 'Nama Lengkap', 'NamaSiswa']),
             grade,
             className: kelasRaw,
-            absentNo:
-              pick(r, ['No Absen', 'NoAbsen', 'NO_ABSEN', 'Absen', 'absen']) ||
-              String(idx + 1),
-            tempatLahir: pick(r, ['Tempat Lahir', 'TempatLahir', 'TEMPAT_LAHIR']),
-            tanggalLahir: pick(r, ['Tanggal Lahir', 'TanggalLahir', 'TANGGAL_LAHIR']),
-            email: pick(r, ['Email', 'email', 'EMAIL']),
-            foto: sanitizeUrl(pick(r, ['Foto', 'foto', 'FOTO'])),
-            alamat: pick(r, ['ALAMAT', 'Alamat', 'alamat']),
-            noHp: pick(r, ['NO_HP', 'No HP', 'NoHP', 'HP']),
-            jenisKelamin: pick(r, ['JENIS_KELAMIN', 'Jenis Kelamin', 'JK']) || 'L',
-            status: pick(r, ['Status', 'status', 'STATUS']) || 'Aktif',
-            waliKelas: pick(r, ['Wali Kelas', 'WaliKelas', 'WALI_KELAS']),
-            guruBk: pick(r, ['Guru BK', 'GuruBK', 'GURU_BK']),
-            tahunAjaran: pick(r, ['Tahun Ajaran', 'TahunAjaran', 'TAHUN_AJARAN']) || '2026/2027',
+            absentNo: pick(r, ['No Absen', 'Absen', 'NoUrut']) || String(idx + 1),
+            tempatLahir: pick(r, ['Tempat Lahir', 'Tmp Lahir']),
+            tanggalLahir: parsedBirth,
+            email: pick(r, ['Email', 'EmailSiswa']),
+            foto: sanitizeUrl(pick(r, ['Foto', 'Photo', 'LinkFoto'])),
+            alamat: pick(r, ['ALAMAT', 'AlamatLengkap']),
+            noHp: pick(r, ['NO_HP', 'No HP', 'HP', 'NoTelp', 'Telepon']),
+            jenisKelamin: normalizeGender(pick(r, ['JENIS_KELAMIN', 'Jenis Kelamin', 'JK', 'Kelamin'])),
+            status: normalizeStatus(pick(r, ['Status', 'StatusSiswa'])),
+            waliKelas: pick(r, ['Wali Kelas', 'WaliKelas']),
+            guruBk: pick(r, ['Guru BK', 'GuruBK', 'BK']),
+            tahunAjaran: pick(r, ['Tahun Ajaran', 'TahunAjaran', 'TA']) || '2026/2027',
           };
         })
         .filter((s) => s.nis && s.nisn && s.name);
@@ -1352,6 +1535,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Database Siswa',
           subtitle: `${activeStudentsCount} aktif · ${students.length} total`,
           icon: Users,
+          image: iconEkspedisiImg,
           cardBg: 'bg-[#F5F3FF]',
           border: 'border-[#DDD6FE]',
           iconBg: 'bg-[#EDE9FE]',
@@ -1362,6 +1546,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Bank Soal HOTS',
           subtitle: `${packages.length} paket · ${totalQuestionsCount} soal`,
           icon: FileSpreadsheet,
+          image: iconModulMateriImg,
           cardBg: 'bg-[#FFF1F2]',
           border: 'border-[#FECDD3]',
           iconBg: 'bg-[#FFE4E6]',
@@ -1372,6 +1557,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Tampilan & Waktu',
           subtitle: `Logo, Hero · ${draftSettings.durationMinutes}m`,
           icon: Clock,
+          image: iconFokusImg,
           cardBg: 'bg-[#F0FDF4]',
           border: 'border-[#BBF7D0]',
           iconBg: 'bg-[#DCFCE7]',
@@ -1382,6 +1568,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Akun Guru & Webhook',
           subtitle: `${accounts.length} akun pengelola`,
           icon: KeyRound,
+          image: iconBentengImg,
           cardBg: 'bg-[#FFFBEB]',
           border: 'border-[#FDE68A]',
           iconBg: 'bg-[#FEF3C7]',
@@ -1394,6 +1581,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Peserta Didik',
           subtitle: `${activeStudentsCount} siswa aktif`,
           icon: Users,
+          image: iconEkspedisiImg,
           cardBg: 'bg-[#F5F3FF]',
           border: 'border-[#DDD6FE]',
           iconBg: 'bg-[#EDE9FE]',
@@ -1404,6 +1592,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Materi & Kisi-Kisi',
           subtitle: `${materials.length} modul · ${glossary.length} kartu`,
           icon: BookOpen,
+          image: iconModulMateriImg,
           cardBg: 'bg-[#FFF1F2]',
           border: 'border-[#FECDD3]',
           iconBg: 'bg-[#FFE4E6]',
@@ -1414,6 +1603,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Bank Soal HOTS',
           subtitle: `${activePackagesCount} paket · ${totalQuestionsCount} soal`,
           icon: FileSpreadsheet,
+          image: iconFokusImg,
           cardBg: 'bg-[#F0FDF4]',
           border: 'border-[#BBF7D0]',
           iconBg: 'bg-[#DCFCE7]',
@@ -1424,6 +1614,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           title: 'Analisis & Rekap',
           subtitle: `${results.length} riwayat nilai`,
           icon: BarChart3,
+          image: iconAnalisisDataImg,
           cardBg: 'bg-[#FFFBEB]',
           border: 'border-[#FDE68A]',
           iconBg: 'bg-[#FEF3C7]',
@@ -1447,7 +1638,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        <div className="p-5 space-y-6 overflow-y-auto">
+        <div className="p-5 space-y-5 overflow-y-auto">
           {/* Sidebar Brand */}
           <div className="flex items-center justify-between gap-2">
             <button
@@ -1483,6 +1674,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Admin / Guru Profile Card positioned right ABOVE Beranda */}
+          <div className="p-3.5 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2.5">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-full bg-[#DBEAFE] text-[#1D4ED8] font-display font-bold text-sm flex items-center justify-center shrink-0 border-2 border-[#BFDBFE]">
+                {firstName.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-bold text-[#0F172A] leading-snug line-clamp-2">
+                  {session.fullName}
+                </div>
+                <div className="text-[11px] font-medium text-[#64748B] mt-0.5">
+                  {isSuperAdmin ? 'Super Admin' : 'Guru Pengampu'}
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0]">
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-[#EFF6FF] border border-[#E2E8F0] text-[11px] font-semibold text-[#475569] hover:text-[#1D4ED8] inline-flex items-center justify-center gap-1 transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Depan
+              </button>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="flex-1 py-1.5 px-2.5 rounded-lg bg-white hover:bg-red-50 border border-[#E2E8F0] hover:border-red-200 text-[11px] font-semibold text-[#475569] hover:text-red-600 inline-flex items-center justify-center gap-1 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Logout
+              </button>
+            </div>
           </div>
 
           {/* Nav Links */}
@@ -1529,13 +1755,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </nav>
         </div>
 
-        {/* Bottom Highlight Card & Account Footer */}
-        <div className="p-4 border-t border-[#E2E8F0] space-y-3">
-          {/* Role-Specific Bottom Action Card */}
+        {/* Bottom Highlight Card */}
+        <div className="p-4 border-t border-[#E2E8F0]">
           <div className="p-4 rounded-2xl bg-[#F0F7FF] border border-[#DBEAFE] space-y-2.5 text-center">
-            <div className="w-9 h-9 rounded-full bg-[#FEF3C7] text-[#D97706] mx-auto flex items-center justify-center">
-              {isSuperAdmin ? <ShieldCheck className="w-5 h-5" /> : <Gamepad2 className="w-5 h-5" />}
-            </div>
+            <img
+              src={isSuperAdmin ? iconBentengImg : iconFokusImg}
+              alt={isSuperAdmin ? 'Kendali Portal' : 'Uji Arena Soal'}
+              referrerPolicy="no-referrer"
+              className="w-12 h-12 rounded-2xl object-cover mx-auto border-2 border-white shadow-xs"
+            />
             <div>
               <div className="font-display font-bold text-sm text-[#0F172A]">
                 {isSuperAdmin ? 'Kendali Portal' : 'Uji Arena Soal'}
@@ -1555,40 +1783,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               {isSuperAdmin ? 'Atur Portal & Waktu' : 'Uji Mode Fokus'}
             </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-[#DBEAFE] text-[#1D4ED8] font-display font-bold text-xs flex items-center justify-center shrink-0">
-                {firstName.slice(0, 2).toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-[#0F172A] truncate">
-                  {session.fullName}
-                </div>
-                <div className="text-[11px] text-[#64748B]">
-                  {isSuperAdmin ? 'Super Admin' : 'Guru Pengampu'}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={onBackHome}
-                title="Kembali ke Beranda"
-                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-[#F1F5F9]"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={onLogout}
-                title="Keluar Sesi"
-                className="p-1.5 rounded-lg text-[#64748B] hover:text-red-600 hover:bg-red-50"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
-            </div>
           </div>
         </div>
       </aside>
@@ -1633,11 +1827,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setActiveTab('siswa');
-                resetStuForm();
-                setTimeout(scrollToEditor, 80);
-              }}
+              onClick={openCreateStudentModal}
               className="px-4 py-2 rounded-full bg-white hover:bg-[#EFF6FF] border border-[#CBD5E1] text-[#1D4ED8] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <Plus className="w-4 h-4" /> Tambah Siswa
@@ -1805,22 +1995,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onClick={() => setActiveTab(tile.id)}
                           className={`text-left p-4 rounded-2xl border ${tile.cardBg} ${tile.border} hover:shadow-sm transition-all flex flex-col justify-between gap-3`}
                         >
-                          <div className="flex items-start gap-3">
-                            <div
-                              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tile.iconBg} ${tile.iconText}`}
-                            >
-                              <Icon className="w-5 h-5" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="font-bold text-sm text-[#0F172A] truncate">
+                          <div className="space-y-2.5">
+                            {!failedTileIcons[tile.id] ? (
+                              <img
+                                src={tile.image}
+                                alt={tile.title}
+                                referrerPolicy="no-referrer"
+                                onError={() =>
+                                  setFailedTileIcons((prev) => ({ ...prev, [tile.id]: true }))
+                                }
+                                className="w-14 h-14 rounded-2xl object-cover border-2 border-white shadow-xs"
+                              />
+                            ) : (
+                              <div
+                                className={`w-14 h-14 rounded-2xl flex items-center justify-center border-2 border-white shadow-xs ${tile.iconBg} ${tile.iconText}`}
+                              >
+                                <Icon className="w-6 h-6" />
+                              </div>
+                            )}
+                            <div>
+                              <div className="font-display font-bold text-sm text-[#0F172A] leading-snug">
                                 {tile.title}
                               </div>
-                              <div className="text-[11px] text-[#475569] mt-0.5 truncate">
+                              <div className="text-[11px] text-[#475569] mt-0.5 leading-snug">
                                 {tile.subtitle}
                               </div>
                             </div>
                           </div>
-                          <div className="flex items-center justify-between pt-1 border-t border-black/5 text-xs font-bold text-[#0F172A]">
+                          <div className="flex items-center justify-between pt-2 border-t border-black/5 text-xs font-bold text-[#0F172A]">
                             <span>Kelola</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </div>
@@ -1869,9 +2071,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               textClassName="text-xs"
                             />
                             <div className="min-w-0">
-                              <div className="font-bold text-xs text-[#0F172A] truncate">
+                              <button
+                                type="button"
+                                onClick={() => loadStudentForEdit(s)}
+                                className="font-bold text-xs text-[#0F172A] hover:text-[#2563EB] hover:underline truncate block max-w-full text-left"
+                              >
                                 {s.name}
-                              </div>
+                              </button>
                               <div className="text-[11px] text-[#64748B] font-mono truncate">
                                 {s.nis} · {s.className || s.grade}
                               </div>
@@ -1880,10 +2086,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
-                              onClick={() => {
-                                setActiveTab('siswa');
-                                setTimeout(() => loadStudentForEdit(s), 60);
-                              }}
+                              onClick={() => loadStudentForEdit(s)}
                               title="Pilih & Edit Siswa"
                               className="p-1.5 rounded-lg bg-white border border-[#E2E8F0] hover:border-[#2563EB] text-[#1D4ED8]"
                             >
@@ -1898,6 +2101,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   danger: true,
                                   onConfirm: () => {
                                     onSaveStudents(students.filter((x) => x.id !== s.id));
+                                    if (editingStudentId === s.id) {
+                                      resetStuForm();
+                                      setStudentModalOpen(false);
+                                    }
                                     notify('info', 'Siswa dihapus.');
                                   },
                                 })
@@ -2500,17 +2707,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* TAB 2: DATABASE SISWA (PILIH · EDIT · HAPUS) */}
           {activeTab === 'siswa' && (
             <section className="space-y-6">
-              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-xl font-bold">
-                      {editingStudentId ? 'Edit Data Lengkap Siswa' : 'Input Data Siswa Baru'}
+                    <h2 className="font-display text-xl font-bold text-[#0F172A]">
+                      Database Peserta Didik
                     </h2>
                     <p className="text-xs text-[#475569] mt-0.5">
-                      Klik baris siswa di tabel atau tombol Edit untuk menyunting data yang ada.
+                      Klik tombol Tambah Siswa atau klik nama siswa di tabel untuk membuka formulir data lengkap secara pop-up.
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={openCreateStudentModal}
+                      className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                    >
+                      <Plus className="w-4 h-4" /> Tambah Siswa
+                    </button>
                     <button
                       type="button"
                       onClick={handleDownloadStudentTemplate}
@@ -2525,7 +2739,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     >
                       <Download className="w-3.5 h-3.5" /> Ekspor Excel
                     </button>
-                    <label className="px-3 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                    <label className="px-3 py-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer">
                       <Upload className="w-3.5 h-3.5" /> Impor Excel/CSV
                       <input
                         type="file"
@@ -2536,233 +2750,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </label>
                   </div>
                 </div>
-
-                <form onSubmit={handleSaveStudent} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">NIS *</label>
-                      <input
-                        type="text"
-                        placeholder="Contoh: 240101"
-                        value={stuForm.nis}
-                        onChange={(e) => setStuForm((f) => ({ ...f, nis: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">NISN *</label>
-                      <input
-                        type="text"
-                        placeholder="Contoh: 0081001001"
-                        value={stuForm.nisn}
-                        onChange={(e) => setStuForm((f) => ({ ...f, nisn: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Nama Lengkap *
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Nama lengkap sesuai ijazah"
-                        value={stuForm.name}
-                        onChange={(e) => setStuForm((f) => ({ ...f, name: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Kelas (Jenjang & Rombel)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Contoh: X-A / XI-IPA-1"
-                        value={stuForm.className}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setStuForm((f) => ({
-                            ...f,
-                            className: val,
-                            grade: parseGradeFromKelas(val),
-                          }));
-                        }}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">No Absen</label>
-                      <input
-                        type="text"
-                        placeholder="01"
-                        value={stuForm.absentNo}
-                        onChange={(e) => setStuForm((f) => ({ ...f, absentNo: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Tempat Lahir
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Kota/Kabupaten"
-                        value={stuForm.tempatLahir}
-                        onChange={(e) => setStuForm((f) => ({ ...f, tempatLahir: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Tanggal Lahir
-                      </label>
-                      <input
-                        type="date"
-                        value={stuForm.tanggalLahir}
-                        onChange={(e) => setStuForm((f) => ({ ...f, tanggalLahir: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">Email</label>
-                      <input
-                        type="email"
-                        placeholder="nama@siswa.sch.id"
-                        value={stuForm.email}
-                        onChange={(e) => setStuForm((f) => ({ ...f, email: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">NO_HP</label>
-                      <input
-                        type="text"
-                        placeholder="08xxxxxxxxxx"
-                        value={stuForm.noHp}
-                        onChange={(e) => setStuForm((f) => ({ ...f, noHp: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        JENIS_KELAMIN
-                      </label>
-                      <select
-                        value={stuForm.jenisKelamin}
-                        onChange={(e) => setStuForm((f) => ({ ...f, jenisKelamin: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      >
-                        <option value="L">L (Laki-laki)</option>
-                        <option value="P">P (Perempuan)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">Status</label>
-                      <select
-                        value={stuForm.status}
-                        onChange={(e) => setStuForm((f) => ({ ...f, status: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      >
-                        <option value="Aktif">Aktif</option>
-                        <option value="Nonaktif">Nonaktif</option>
-                      </select>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">ALAMAT</label>
-                      <input
-                        type="text"
-                        placeholder="Alamat lengkap tempat tinggal siswa"
-                        value={stuForm.alamat}
-                        onChange={(e) => setStuForm((f) => ({ ...f, alamat: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Wali Kelas
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Nama Wali Kelas"
-                        value={stuForm.waliKelas}
-                        onChange={(e) => setStuForm((f) => ({ ...f, waliKelas: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">Guru BK</label>
-                      <input
-                        type="text"
-                        placeholder="Nama Guru BK"
-                        value={stuForm.guruBk}
-                        onChange={(e) => setStuForm((f) => ({ ...f, guruBk: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Tahun Ajaran
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="2026/2027"
-                        value={stuForm.tahunAjaran}
-                        onChange={(e) => setStuForm((f) => ({ ...f, tahunAjaran: e.target.value }))}
-                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#475569] mb-1">
-                        Foto (URL / Google Drive atau Unggah Gambar)
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <StudentAvatar
-                          name={stuForm.name || 'Siswa'}
-                          foto={stuForm.foto}
-                          className="w-9 h-9 rounded-full border border-[#CBD5E1]"
-                          textClassName="text-xs"
-                        />
-                        <input
-                          type="text"
-                          placeholder="https://... (atau link Google Drive) / unggah foto"
-                          value={stuForm.foto}
-                          onChange={(e) => setStuForm((f) => ({ ...f, foto: e.target.value }))}
-                          className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                        />
-                        <label className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#EFF6FF] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
-                          Pilih Foto
-                          <input
-                            type="file"
-                            accept="image/*"
-                            onChange={handleStudentPhotoUpload}
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    <div className="flex items-end gap-2">
-                      <button
-                        type="submit"
-                        className="flex-1 px-4 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs whitespace-nowrap"
-                      >
-                        {editingStudentId ? 'Simpan Perubahan' : 'Tambah Siswa'}
-                      </button>
-                      {editingStudentId && (
-                        <button
-                          type="button"
-                          onClick={resetStuForm}
-                          className="px-3 py-2.5 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold"
-                        >
-                          Batal
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </form>
               </div>
 
               <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 space-y-4">
@@ -2905,7 +2892,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <button
                                 type="button"
                                 onClick={() => loadStudentForEdit(s)}
-                                className="text-left hover:underline"
+                                className="text-left text-[#0F172A] hover:text-[#2563EB] hover:underline"
                               >
                                 {s.name}
                               </button>
@@ -2917,7 +2904,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <td className="py-2.5 px-2.5 whitespace-nowrap">
                               <div>{s.tempatLahir || '-'}</div>
                               <div className="text-[11px] text-[#475569] font-mono tabular-nums">
-                                {s.tanggalLahir || '-'}
+                                {normalizeDateToISO(s.tanggalLahir) || s.tanggalLahir || '-'}
                               </div>
                             </td>
                             <td className="py-2.5 px-2.5">
@@ -2966,7 +2953,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     danger: true,
                                     onConfirm: () => {
                                       onSaveStudents(students.filter((x) => x.id !== s.id));
-                                      if (editingStudentId === s.id) resetStuForm();
+                                      if (editingStudentId === s.id) {
+                                        resetStuForm();
+                                        setStudentModalOpen(false);
+                                      }
                                       notify('info', 'Data siswa dihapus.');
                                     },
                                   })
@@ -4388,6 +4378,293 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           )}
         </main>
       </div>
+
+      {/* POPUP MODAL TAMBAH / EDIT DATA SISWA */}
+      {studentModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-3 sm:p-6"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeStudentModal();
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="student-modal-title"
+            className="bg-white border border-[#E2E8F0] rounded-3xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-5 sm:px-6 py-4 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <StudentAvatar
+                  name={stuForm.name || 'Siswa'}
+                  foto={stuForm.foto}
+                  className="w-10 h-10 rounded-full border border-[#DBEAFE] shrink-0"
+                  textClassName="text-xs"
+                />
+                <div className="min-w-0">
+                  <h2
+                    id="student-modal-title"
+                    className="font-display text-lg font-bold text-[#0F172A] truncate"
+                  >
+                    {editingStudentId ? 'Edit Data Lengkap Siswa' : 'Tambah Data Siswa Baru'}
+                  </h2>
+                  <p className="text-xs text-[#64748B] truncate">
+                    {editingStudentId
+                      ? `Perbarui data profil, kelas, dan foto untuk ${stuForm.name || 'peserta didik'}.`
+                      : 'Lengkapi NIS, NISN, identitas, dan foto siswa baru.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeStudentModal}
+                aria-label="Tutup formulir siswa"
+                className="p-2 rounded-full bg-white hover:bg-[#EFF6FF] border border-[#E2E8F0] text-[#475569] hover:text-[#0F172A] transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveStudent} className="flex flex-col flex-1 min-h-0">
+              <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">NIS *</label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: 240101"
+                      value={stuForm.nis}
+                      onChange={(e) => setStuForm((f) => ({ ...f, nis: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">NISN *</label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: 0081001001"
+                      value={stuForm.nisn}
+                      onChange={(e) => setStuForm((f) => ({ ...f, nisn: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Nama Lengkap *
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Nama lengkap sesuai ijazah"
+                      value={stuForm.name}
+                      onChange={(e) => setStuForm((f) => ({ ...f, name: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Kelas (Jenjang & Rombel)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Contoh: X-A / XI-IPA-1"
+                      value={stuForm.className}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStuForm((f) => ({
+                          ...f,
+                          className: val,
+                          grade: parseGradeFromKelas(val),
+                        }));
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">No Absen</label>
+                    <input
+                      type="text"
+                      placeholder="01"
+                      value={stuForm.absentNo}
+                      onChange={(e) => setStuForm((f) => ({ ...f, absentNo: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Tempat Lahir
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Kota/Kabupaten"
+                      value={stuForm.tempatLahir}
+                      onChange={(e) => setStuForm((f) => ({ ...f, tempatLahir: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Tanggal Lahir
+                    </label>
+                    <input
+                      type="date"
+                      value={stuForm.tanggalLahir}
+                      onChange={(e) => setStuForm((f) => ({ ...f, tanggalLahir: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono focus:outline-none focus:border-[#2563EB]"
+                    />
+                    {editingStudentId &&
+                      !stuForm.tanggalLahir &&
+                      (() => {
+                        const orig = students.find((x) => x.id === editingStudentId)?.tanggalLahir;
+                        return orig ? (
+                          <p className="mt-1 text-[11px] text-amber-700">
+                            Tersimpan: {orig}
+                          </p>
+                        ) : null;
+                      })()}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">Email</label>
+                    <input
+                      type="email"
+                      placeholder="nama@siswa.sch.id"
+                      value={stuForm.email}
+                      onChange={(e) => setStuForm((f) => ({ ...f, email: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">NO_HP</label>
+                    <input
+                      type="text"
+                      placeholder="08xxxxxxxxxx"
+                      value={stuForm.noHp}
+                      onChange={(e) => setStuForm((f) => ({ ...f, noHp: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      JENIS_KELAMIN
+                    </label>
+                    <select
+                      value={stuForm.jenisKelamin}
+                      onChange={(e) => setStuForm((f) => ({ ...f, jenisKelamin: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="L">L (Laki-laki)</option>
+                      <option value="P">P (Perempuan)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">Status</label>
+                    <select
+                      value={stuForm.status}
+                      onChange={(e) => setStuForm((f) => ({ ...f, status: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="Aktif">Aktif</option>
+                      <option value="Nonaktif">Nonaktif</option>
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">ALAMAT</label>
+                    <input
+                      type="text"
+                      placeholder="Alamat lengkap tempat tinggal siswa"
+                      value={stuForm.alamat}
+                      onChange={(e) => setStuForm((f) => ({ ...f, alamat: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Wali Kelas
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Nama Wali Kelas"
+                      value={stuForm.waliKelas}
+                      onChange={(e) => setStuForm((f) => ({ ...f, waliKelas: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">Guru BK</label>
+                    <input
+                      type="text"
+                      placeholder="Nama Guru BK"
+                      value={stuForm.guruBk}
+                      onChange={(e) => setStuForm((f) => ({ ...f, guruBk: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Tahun Ajaran
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="2026/2027"
+                      value={stuForm.tahunAjaran}
+                      onChange={(e) => setStuForm((f) => ({ ...f, tahunAjaran: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm font-mono focus:outline-none focus:border-[#2563EB]"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-semibold text-[#475569] mb-1">
+                      Foto (URL / Google Drive atau Unggah Gambar)
+                    </label>
+                    <div className="flex items-center gap-2.5">
+                      <StudentAvatar
+                        name={stuForm.name || 'Siswa'}
+                        foto={stuForm.foto}
+                        className="w-9 h-9 rounded-full border border-[#CBD5E1] shrink-0"
+                        textClassName="text-xs"
+                      />
+                      <input
+                        type="text"
+                        placeholder="https://... (atau link Google Drive) / unggah foto"
+                        value={stuForm.foto}
+                        onChange={(e) => setStuForm((f) => ({ ...f, foto: e.target.value }))}
+                        className="flex-1 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm focus:outline-none focus:border-[#2563EB]"
+                      />
+                      <label className="px-3.5 py-2 rounded-xl bg-white border border-[#CBD5E1] hover:bg-[#EFF6FF] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0">
+                        Pilih Foto
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleStudentPhotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-5 sm:px-6 py-4 border-t border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-end gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={closeStudentModal}
+                  className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F1F5F9] border border-[#CBD5E1] text-[#334155] text-xs font-semibold transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs shadow-xs transition-colors"
+                >
+                  {editingStudentId ? 'Simpan Perubahan' : 'Tambah Siswa'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
