@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   CheckSquare,
   Clock,
+  Cloud,
   Compass,
   Download,
   Edit3,
@@ -20,6 +21,7 @@ import {
   Menu,
   Plus,
   Printer,
+  RefreshCw,
   Search,
   Send,
   Settings,
@@ -71,6 +73,7 @@ import {
 import { NusaQuestBookLogo } from './StorybookArt';
 import { StudentAvatar } from './StudentAvatar';
 import { ConfirmState, ToastType } from './ToastConfirm';
+import type { CloudSyncMode, CloudSyncState } from '../utils/cloudSync';
 
 interface AdminDashboardProps {
   session: ActiveAdminSession;
@@ -81,6 +84,11 @@ interface AdminDashboardProps {
   settings: ExamSettings;
   results: ExamResult[];
   accounts: TeacherAccount[];
+  cloudSyncState: CloudSyncState;
+  cloudAuthEmail: string | null;
+  onTriggerCloudSync: (mode?: CloudSyncMode) => void;
+  onConnectCloudAuth: () => void;
+  onDisconnectCloudAuth: () => void;
   onSaveStudents: (s: Student[]) => void;
   onSaveMaterials: (m: MaterialItem[]) => void;
   onSaveGlossary: (g: GlossaryCard[]) => void;
@@ -114,6 +122,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   settings,
   results,
   accounts,
+  cloudSyncState,
+  cloudAuthEmail,
+  onTriggerCloudSync,
+  onConnectCloudAuth,
+  onDisconnectCloudAuth,
   onSaveStudents,
   onSaveMaterials,
   onSaveGlossary,
@@ -1941,8 +1954,63 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </nav>
         </div>
 
-        {/* Bottom Highlight Card */}
-        <div className="p-4 border-t border-[#E2E8F0]">
+        {/* Bottom Cloud Sync & Highlight Card */}
+        <div className="p-4 border-t border-[#E2E8F0] space-y-3">
+          <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={cloudSyncState.status === 'syncing'}
+                onClick={() => onTriggerCloudSync('draft_and_deploy')}
+                className="flex items-center gap-1.5 text-left text-[11px] font-bold text-[#0F172A] hover:text-[#2563EB] transition-colors disabled:opacity-70"
+                title="Klik untuk langsung menyinkronkan database Draf & Deploy"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    cloudSyncState.status === 'syncing'
+                      ? 'bg-[#2563EB] animate-ping'
+                      : cloudSyncState.status === 'error'
+                      ? 'bg-red-500'
+                      : cloudSyncState.status === 'pending_auth'
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'
+                  }`}
+                />
+                <span className="truncate">
+                  {cloudSyncState.status === 'syncing'
+                    ? 'Menyinkronkan Database...'
+                    : 'Cloud Aktif (Draf & Deploy)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={cloudSyncState.status === 'syncing'}
+                onClick={() => onTriggerCloudSync('draft_and_deploy')}
+                className="px-2 py-1 rounded-lg bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#1D4ED8] text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors disabled:opacity-70"
+              >
+                <RefreshCw
+                  className={`w-3 h-3 ${
+                    cloudSyncState.status === 'syncing' ? 'animate-spin' : ''
+                  }`}
+                />
+                Sinkron
+              </button>
+            </div>
+            <div className="flex items-center justify-between text-[10px] text-[#64748B] font-mono tabular-nums">
+              <span>
+                Draf r{cloudSyncState.draftRevision} · Deploy r{cloudSyncState.deployedRevision}
+              </span>
+              <span>
+                {cloudSyncState.lastSyncedAt
+                  ? new Date(cloudSyncState.lastSyncedAt).toLocaleTimeString('id-ID', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })
+                  : 'Lokal'}
+              </span>
+            </div>
+          </div>
+
           <div className="p-4 rounded-2xl bg-[#F0F7FF] border border-[#DBEAFE] space-y-2.5 text-center">
             <img
               src={isSuperAdmin ? iconBentengImg : iconFokusImg}
@@ -2010,7 +2078,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="inline-flex items-center rounded-full border border-[#CBD5E1] bg-white p-0.5 shadow-2xs">
+              <button
+                type="button"
+                disabled={cloudSyncState.status === 'syncing'}
+                onClick={() => onTriggerCloudSync('draft_and_deploy')}
+                title="Klik langsung untuk menyinkronkan Draf & Deploy dengan server database"
+                className={`px-3 py-1.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                  cloudSyncState.status === 'syncing'
+                    ? 'text-[#1D4ED8] bg-[#EFF6FF]'
+                    : cloudSyncState.status === 'error'
+                    ? 'text-red-700 hover:bg-red-50'
+                    : 'text-[#0F172A] hover:bg-[#F8FAFC]'
+                }`}
+              >
+                {cloudSyncState.status === 'syncing' ? (
+                  <RefreshCw className="w-3.5 h-3.5 text-[#2563EB] animate-spin shrink-0" />
+                ) : (
+                  <Cloud
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      cloudSyncState.status === 'error'
+                        ? 'text-red-600'
+                        : cloudSyncState.status === 'pending_auth'
+                        ? 'text-amber-600'
+                        : 'text-emerald-600'
+                    }`}
+                  />
+                )}
+                <span>
+                  {cloudSyncState.status === 'syncing'
+                    ? 'Menyinkronkan Database...'
+                    : 'Cloud Aktif (Draf & Deploy)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={cloudSyncState.status === 'syncing'}
+                onClick={() => onTriggerCloudSync('draft_and_deploy')}
+                aria-label="Sinkronkan database ke Cloud"
+                className="px-3 py-1.5 rounded-full bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors disabled:opacity-70"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${
+                    cloudSyncState.status === 'syncing' ? 'animate-spin' : ''
+                  }`}
+                />
+                <span>{cloudSyncState.status === 'syncing' ? 'Proses' : 'Sinkron'}</span>
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={openCreateStudentModal}
@@ -4902,6 +5019,90 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     <Send className="w-3.5 h-3.5" /> Uji Koneksi Webhook
                   </button>
+                </div>
+
+                {/* Sinkron Cloud Aktif (Draf & Deploy) + Review firestore.rules */}
+                <div className="pt-5 mt-5 border-t border-[#E2E8F0] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                      <Cloud className="w-5 h-5 text-[#2563EB]" />
+                      Sinkron Cloud Database (Draf &amp; Deploy)
+                    </h3>
+                    <span className="text-[11px] font-mono text-[#475569]">
+                      Draf r{cloudSyncState.draftRevision} · Deploy r{cloudSyncState.deployedRevision}
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold text-[#0F172A]">
+                          {cloudAuthEmail
+                            ? `Terhubung Google Admin: ${cloudAuthEmail}`
+                            : 'Akun Google Admin belum terhubung ke server Cloud'}
+                        </div>
+                        <div className="text-[11px] text-[#64748B] mt-0.5">
+                          {cloudSyncState.status === 'syncing'
+                            ? 'Menyinkronkan Database...'
+                            : cloudSyncState.lastSyncedAt
+                            ? `Terakhir tersinkron: ${new Date(
+                                cloudSyncState.lastSyncedAt
+                              ).toLocaleString('id-ID')}`
+                            : cloudSyncState.message}
+                        </div>
+                      </div>
+                      {cloudAuthEmail ? (
+                        <button
+                          type="button"
+                          onClick={onDisconnectCloudAuth}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-xs font-semibold text-[#475569] hover:text-red-600"
+                        >
+                          Putus Koneksi
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={onConnectCloudAuth}
+                          className="px-3 py-1.5 rounded-lg bg-white border border-[#2563EB] text-xs font-bold text-[#1D4ED8] hover:bg-[#EFF6FF]"
+                        >
+                          Hubungkan Google Auth
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={cloudSyncState.status === 'syncing'}
+                      onClick={() => onTriggerCloudSync('draft_and_deploy')}
+                      className="px-4 py-2.5 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors disabled:opacity-70"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 ${
+                          cloudSyncState.status === 'syncing' ? 'animate-spin' : ''
+                        }`}
+                      />
+                      {cloudSyncState.status === 'syncing'
+                        ? 'Menyinkronkan Database...'
+                        : 'Sinkron Cloud Aktif (Draf & Deploy)'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cloudSyncState.status === 'syncing'}
+                      onClick={() => onTriggerCloudSync('draft_only')}
+                      className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#EFF6FF] border border-[#CBD5E1] text-[#0F172A] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-70"
+                    >
+                      Simpan Draf Saja
+                    </button>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <strong>Keamanan Produksi:</strong> Data pribadi siswa, hasil nilai, dan akun guru dilindungi oleh aturan <code>firestore.rules</code> khusus admin terverifikasi. Mohon tinjau kembali isi <code>firestore.rules</code> dan daftar admin sebelum membagikan aplikasi secara luas.
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>

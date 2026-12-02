@@ -1,0 +1,518 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default-Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'irwanoffice10@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTargetClass(val) {
+      return val is string && val in ['X', 'XI', 'XII', 'Semua'];
+    }
+
+    function isValidGrade(val) {
+      return val is string && val in ['X', 'XI', 'XII'];
+    }
+
+    // 3. Entity Validation Blueprints (No existing()/diff() inside validators)
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'fullName', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'fullName', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 180 &&
+        data.role is string && data.role in ['superadmin', 'guru'] &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPortalPublicSettings(data) {
+      return data.keys().hasAll([
+          'durationMinutes', 'scheduleEnabled', 'startTime', 'endTime', 'hardCutoff',
+          'gamePolicy', 'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'durationMinutes', 'scheduleEnabled', 'startTime', 'endTime', 'hardCutoff',
+          'gamePolicy', 'brandName', 'brandLogoUrl', 'heroKicker', 'heroTitleLine1',
+          'heroTitleLine2', 'heroSubtitle', 'subjects', 'showSubjectsOnLanding',
+          'showSubjectsInLobby', 'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 300 &&
+        data.scheduleEnabled is bool &&
+        data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10 &&
+        data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 10 &&
+        data.hardCutoff is bool &&
+        data.gamePolicy is string && data.gamePolicy in ['free', 'locked_by_grade'] &&
+        (!('brandName' in data) || (data.brandName is string && data.brandName.size() <= 100)) &&
+        (!('brandLogoUrl' in data) || (data.brandLogoUrl is string && data.brandLogoUrl.size() <= 250000)) &&
+        (!('heroKicker' in data) || (data.heroKicker is string && data.heroKicker.size() <= 200)) &&
+        (!('heroTitleLine1' in data) || (data.heroTitleLine1 is string && data.heroTitleLine1.size() <= 120)) &&
+        (!('heroTitleLine2' in data) || (data.heroTitleLine2 is string && data.heroTitleLine2.size() <= 120)) &&
+        (!('heroSubtitle' in data) || (data.heroSubtitle is string && data.heroSubtitle.size() <= 500)) &&
+        (!('subjects' in data) || (data.subjects is list && data.subjects.size() <= 50 && (data.subjects.size() == 0 || data.subjects[0] is map))) &&
+        (!('showSubjectsOnLanding' in data) || data.showSubjectsOnLanding is bool) &&
+        (!('showSubjectsInLobby' in data) || data.showSubjectsInLobby is bool) &&
+        data.published is bool &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'id', 'nis', 'nisn', 'name', 'grade', 'absentNo', 'status',
+          'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nis', 'nisn', 'name', 'grade', 'className', 'absentNo',
+          'tempatLahir', 'tanggalLahir', 'email', 'foto', 'alamat', 'noHp',
+          'jenisKelamin', 'status', 'waliKelas', 'guruBk', 'tahunAjaran',
+          'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 40 &&
+        data.nisn is string && data.nisn.size() >= 1 && data.nisn.size() <= 40 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        isValidGrade(data.grade) &&
+        (!('className' in data) || (data.className is string && data.className.size() <= 60)) &&
+        data.absentNo is string && data.absentNo.size() <= 20 &&
+        (!('tempatLahir' in data) || (data.tempatLahir is string && data.tempatLahir.size() <= 120)) &&
+        (!('tanggalLahir' in data) || (data.tanggalLahir is string && data.tanggalLahir.size() <= 40)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 180)) &&
+        (!('foto' in data) || (data.foto is string && data.foto.size() <= 400000)) &&
+        (!('alamat' in data) || (data.alamat is string && data.alamat.size() <= 400)) &&
+        (!('noHp' in data) || (data.noHp is string && data.noHp.size() <= 40)) &&
+        (!('jenisKelamin' in data) || (data.jenisKelamin is string && data.jenisKelamin.size() <= 10)) &&
+        data.status is string && data.status in ['Aktif', 'Nonaktif'] &&
+        (!('waliKelas' in data) || (data.waliKelas is string && data.waliKelas.size() <= 160)) &&
+        (!('guruBk' in data) || (data.guruBk is string && data.guruBk.size() <= 160)) &&
+        (!('tahunAjaran' in data) || (data.tahunAjaran is string && data.tahunAjaran.size() <= 30)) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll([
+          'id', 'title', 'subject', 'targetGrade', 'summary', 'kisiKisi',
+          'sections', 'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'subject', 'targetGrade', 'summary', 'kisiKisi',
+          'sections', 'externalUrl', 'uploadedDataUrl', 'uploadedFileName',
+          'uploadedMimeType', 'htmlContent', 'updatedAtLabel',
+          'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        isValidTargetClass(data.targetGrade) &&
+        data.summary is string && data.summary.size() <= 2000 &&
+        data.kisiKisi is list && data.kisiKisi.size() <= 50 && (data.kisiKisi.size() == 0 || data.kisiKisi[0] is string) &&
+        data.sections is list && data.sections.size() <= 50 && (data.sections.size() == 0 || data.sections[0] is map) &&
+        (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 2000)) &&
+        (!('uploadedDataUrl' in data) || (data.uploadedDataUrl is string && data.uploadedDataUrl.size() <= 700000)) &&
+        (!('uploadedFileName' in data) || (data.uploadedFileName is string && data.uploadedFileName.size() <= 260)) &&
+        (!('uploadedMimeType' in data) || (data.uploadedMimeType is string && data.uploadedMimeType.size() <= 120)) &&
+        (!('htmlContent' in data) || (data.htmlContent is string && data.htmlContent.size() <= 150000)) &&
+        (!('updatedAtLabel' in data) || (data.updatedAtLabel is string && data.updatedAtLabel.size() <= 60)) &&
+        data.published is bool &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGlossary(data) {
+      return data.keys().hasAll([
+          'id', 'term', 'targetGrade', 'category', 'definition', 'applicationTip',
+          'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'term', 'targetGrade', 'category', 'definition', 'applicationTip',
+          'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.term is string && data.term.size() >= 1 && data.term.size() <= 160 &&
+        isValidTargetClass(data.targetGrade) &&
+        data.category is string && data.category.size() <= 100 &&
+        data.definition is string && data.definition.size() <= 2000 &&
+        data.applicationTip is string && data.applicationTip.size() <= 2000 &&
+        data.published is bool &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPackage(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'title', 'targetGrade', 'active', 'shuffleOptions',
+          'questionsPerSession', 'questions', 'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'code', 'title', 'subject', 'targetGrade', 'active', 'shuffleOptions',
+          'questionsPerSession', 'questions', 'published', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 40 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() <= 100)) &&
+        isValidTargetClass(data.targetGrade) &&
+        data.active is bool &&
+        data.shuffleOptions is bool &&
+        data.questionsPerSession is number && data.questionsPerSession >= 1 && data.questionsPerSession <= 200 &&
+        data.questions is list && data.questions.size() <= 200 && (data.questions.size() == 0 || data.questions[0] is map) &&
+        data.published is bool &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamResult(data) {
+      return data.keys().hasAll([
+          'id', 'nis', 'nisn', 'studentName', 'grade', 'absentNo', 'packageId',
+          'packageCode', 'packageTitle', 'gameMode', 'score', 'correctCount',
+          'wrongCount', 'totalQuestions', 'durationUsedSeconds', 'status',
+          'completedAt', 'answers', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'nis', 'nisn', 'studentName', 'grade', 'absentNo', 'packageId',
+          'packageCode', 'packageTitle', 'subject', 'gameMode', 'score', 'correctCount',
+          'wrongCount', 'totalQuestions', 'durationUsedSeconds', 'status',
+          'completedAt', 'answers', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.nis is string && data.nis.size() >= 1 && data.nis.size() <= 40 &&
+        data.nisn is string && data.nisn.size() >= 1 && data.nisn.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 160 &&
+        isValidGrade(data.grade) &&
+        data.absentNo is string && data.absentNo.size() <= 20 &&
+        isValidId(data.packageId) &&
+        data.packageCode is string && data.packageCode.size() <= 40 &&
+        data.packageTitle is string && data.packageTitle.size() <= 200 &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() <= 100)) &&
+        data.gameMode is string && data.gameMode in ['platformer', 'slingshot', 'defense', 'direct'] &&
+        data.score is number && data.score >= 0 && data.score <= 100 &&
+        data.correctCount is number && data.correctCount >= 0 &&
+        data.wrongCount is number && data.wrongCount >= 0 &&
+        data.totalQuestions is number && data.totalQuestions >= 0 &&
+        data.durationUsedSeconds is number && data.durationUsedSeconds >= 0 &&
+        data.status is string && data.status in ['TUNTAS', 'REMEDIAL'] &&
+        data.completedAt is string && data.completedAt.size() <= 60 &&
+        data.answers is list && data.answers.size() <= 200 && (data.answers.size() == 0 || data.answers[0] is map) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherAccount(data) {
+      return data.keys().hasAll([
+          'id', 'username', 'passwordHash', 'fullName', 'role',
+          'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'username', 'passwordHash', 'fullName', 'role',
+          'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.username is string && data.username.size() >= 1 && data.username.size() <= 80 &&
+        data.passwordHash is string && data.passwordHash.size() >= 1 && data.passwordHash.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 160 &&
+        data.role is string && data.role in ['superadmin', 'guru'] &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminConfig(data) {
+      return data.keys().hasAll([
+          'draftRevision', 'deployedRevision', 'syncMode', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'webhookUrl', 'draftRevision', 'deployedRevision', 'syncMode',
+          'lastSyncSummary', 'ownerUid', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('webhookUrl' in data) || (data.webhookUrl is string && data.webhookUrl.size() <= 2000)) &&
+        data.draftRevision is number && data.draftRevision >= 0 &&
+        data.deployedRevision is number && data.deployedRevision >= 0 &&
+        data.syncMode is string && data.syncMode in ['draft_and_deploy', 'draft_only'] &&
+        (!('lastSyncSummary' in data) || (data.lastSyncSummary is string && data.lastSyncSummary.size() <= 300)) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.updatedBy) && data.updatedBy == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    // Connectivity validation document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // Trusted Admin Registry
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow create: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == adminUid &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(adminUid) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'fullName', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(adminUid) && adminUid != request.auth.uid;
+    }
+
+    // Published Portal Settings (non-secret)
+    match /portal_public/{docId} {
+      allow get: if docId == 'settings' && (isAdmin() || resource == null || existing().published == true);
+      allow list: if existing().published == true || isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        docId == 'settings' &&
+        isValidPortalPublicSettings(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        docId == 'settings' &&
+        isValidPortalPublicSettings(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'durationMinutes', 'scheduleEnabled', 'startTime', 'endTime', 'hardCutoff',
+          'gamePolicy', 'brandName', 'brandLogoUrl', 'heroKicker', 'heroTitleLine1',
+          'heroTitleLine2', 'heroSubtitle', 'subjects', 'showSubjectsOnLanding',
+          'showSubjectsInLobby', 'published', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && docId == 'settings';
+    }
+
+    // Student Records (Strict PII Isolation: Admin-only)
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isAdmin();
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().id == studentId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nis', 'nisn', 'name', 'grade', 'className', 'absentNo',
+          'tempatLahir', 'tanggalLahir', 'email', 'foto', 'alamat', 'noHp',
+          'jenisKelamin', 'status', 'waliKelas', 'guruBk', 'tahunAjaran',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(studentId);
+    }
+
+    // Learning Materials (Publicly readable only when published == true)
+    match /materials/{materialId} {
+      allow get: if isValidId(materialId) && (isAdmin() || (resource != null && existing().published == true));
+      allow list: if existing().published == true || isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(materialId) &&
+        isValidMaterial(incoming()) &&
+        incoming().id == materialId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(materialId) &&
+        isValidMaterial(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subject', 'targetGrade', 'summary', 'kisiKisi',
+          'sections', 'externalUrl', 'uploadedDataUrl', 'uploadedFileName',
+          'uploadedMimeType', 'htmlContent', 'updatedAtLabel',
+          'published', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(materialId);
+    }
+
+    // Concept Glossary (Publicly readable only when published == true)
+    match /glossary/{glossaryId} {
+      allow get: if isValidId(glossaryId) && (isAdmin() || (resource != null && existing().published == true));
+      allow list: if existing().published == true || isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(glossaryId) &&
+        isValidGlossary(incoming()) &&
+        incoming().id == glossaryId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(glossaryId) &&
+        isValidGlossary(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'term', 'targetGrade', 'category', 'definition', 'applicationTip',
+          'published', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(glossaryId);
+    }
+
+    // Exam Packages (Publicly readable only when published == true)
+    match /packages/{packageId} {
+      allow get: if isValidId(packageId) && (isAdmin() || (resource != null && existing().published == true));
+      allow list: if existing().published == true || isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(packageId) &&
+        isValidPackage(incoming()) &&
+        incoming().id == packageId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(packageId) &&
+        isValidPackage(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'code', 'title', 'subject', 'targetGrade', 'active', 'shuffleOptions',
+          'questionsPerSession', 'questions', 'published', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(packageId);
+    }
+
+    // Exam Results (Strict Admin-only isolation)
+    match /results/{resultId} {
+      allow get: if isValidId(resultId) && isAdmin();
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(resultId) &&
+        isValidExamResult(incoming()) &&
+        incoming().id == resultId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(resultId) &&
+        isValidExamResult(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'nis', 'nisn', 'studentName', 'grade', 'absentNo', 'packageId',
+          'packageCode', 'packageTitle', 'subject', 'gameMode', 'score', 'correctCount',
+          'wrongCount', 'totalQuestions', 'durationUsedSeconds', 'status',
+          'completedAt', 'answers', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(resultId);
+    }
+
+    // Teacher Accounts (Strict Admin-only isolation)
+    match /teacher_accounts/{accountId} {
+      allow get: if isValidId(accountId) && isAdmin();
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(accountId) &&
+        isValidTeacherAccount(incoming()) &&
+        incoming().id == accountId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(accountId) &&
+        isValidTeacherAccount(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'passwordHash', 'fullName', 'role', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(accountId);
+    }
+
+    // Private Admin Config & Cloud Draft/Deploy Sync State
+    match /admin_config/{configId} {
+      allow get: if isValidId(configId) && isAdmin();
+      allow list: if isBootstrappedAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isAdmin() &&
+        isValidId(configId) &&
+        isValidAdminConfig(incoming()) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(configId) &&
+        isValidAdminConfig(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'webhookUrl', 'draftRevision', 'deployedRevision', 'syncMode',
+          'lastSyncSummary', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+  }
+}

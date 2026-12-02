@@ -1,4 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { AdminDashboard } from './components/AdminDashboard';
 import { DualModeViewer } from './components/DualModeViewer';
 import { LandingPage } from './components/LandingPage';
@@ -31,6 +33,25 @@ import {
   sanitizeUrl,
 } from './utils/security';
 import { assignAntiCheatPackage, storage } from './utils/storage';
+import {
+  CloudSyncMode,
+  CloudSyncState,
+  PortalSnapshotData,
+  fetchPublicPortalFromCloud,
+  hasPendingCloudDirty,
+  markPendingCloudDirty,
+  readSyncMeta,
+  recordDeletedEntityIds,
+  syncCloudDatabase,
+} from './utils/cloudSync';
+import {
+  auth,
+  parseCloudSyncError,
+  signInCloudAdminWithGoogle,
+  signOutCloudAdmin,
+  subscribeCloudAuth,
+  testFirestoreConnection,
+} from './utils/firebase';
 
 type AppView = 'landing' | 'lobby' | 'game' | 'result' | 'admin';
 
@@ -85,6 +106,43 @@ export default function App() {
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [cloudUser, setCloudUser] = useState<User | null>(() => auth.currentUser);
+  const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>(() => {
+    const meta = readSyncMeta();
+    const dirty = hasPendingCloudDirty();
+    return {
+      status: dirty ? 'pending_auth' : meta.lastSyncedAt ? 'synced' : 'idle',
+      message: dirty
+        ? 'Perubahan menunggu sinkron Cloud'
+        : meta.lastSyncedAt
+        ? 'Cloud Aktif (Draf & Deploy)'
+        : 'Cloud Siap Disinkronkan',
+      lastSyncedAt: meta.lastSyncedAt,
+      draftRevision: meta.draftRevision,
+      deployedRevision: meta.deployedRevision,
+      hasPendingChanges: dirty,
+    };
+  });
+
+  const latestDataRef = useRef<PortalSnapshotData>({
+    students,
+    materials,
+    glossary,
+    packages,
+    settings,
+    results,
+    accounts,
+  });
+  latestDataRef.current = {
+    students,
+    materials,
+    glossary,
+    packages,
+    settings,
+    results,
+    accounts,
+  };
+  const syncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const branding = resolvePortalBranding(settings);
@@ -103,10 +161,210 @@ export default function App() {
     setConfirmState({ ...cfg, open: true });
   }, []);
 
-  // Persisted setters
+  useEffect(() => {
+    void testFirestoreConnection();
+    const unsub = subscribeCloudAuth((user) => {
+      setCloudUser(user);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (hasPendingCloudDirty()) return;
+      const remotePublic = await fetchPublicPortalFromCloud();
+      if (!active) return;
+      if (remotePublic.settings) {
+        const mergedSettings = {
+          ...remotePublic.settings,
+          webhookUrl: latestDataRef.current.settings.webhookUrl || '',
+        };
+        setSettings(mergedSettings);
+        storage.saveSettings(mergedSettings);
+      }
+      if (remotePublic.materials && remotePublic.materials.length > 0) {
+        setMaterials(remotePublic.materials);
+        storage.saveMaterials(remotePublic.materials);
+      }
+      if (remotePublic.glossary && remotePublic.glossary.length > 0) {
+        setGlossary(remotePublic.glossary);
+        storage.saveGlossary(remotePublic.glossary);
+      }
+      if (remotePublic.packages && remotePublic.packages.length > 0) {
+        setPackages(remotePublic.packages);
+        storage.savePackages(remotePublic.packages);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const runCloudSync = useCallback(
+    async (options: {
+      mode?: CloudSyncMode;
+      manual?: boolean;
+      snapshot?: PortalSnapshotData;
+    } = {}) => {
+      const mode: CloudSyncMode = options.mode || 'draft_and_deploy';
+      const manual = Boolean(options.manual);
+      const startedAt = Date.now();
+
+      setCloudSyncState((prev) => ({
+        ...prev,
+        status: 'syncing',
+        message: 'Menyinkronkan Database...',
+      }));
+
+      try {
+        let user = auth.currentUser;
+        if (manual && !user) {
+          user = await signInCloudAdminWithGoogle();
+          setCloudUser(user);
+        }
+
+        const snapshot = options.snapshot || latestDataRef.current;
+
+        if (!user || !user.emailVerified) {
+          markPendingCloudDirty(true);
+          const elapsed = Date.now() - startedAt;
+          if (elapsed < 550) {
+            await new Promise((r) => setTimeout(r, 550 - elapsed));
+          }
+          setCloudSyncState((prev) => ({
+            ...prev,
+            status: 'pending_auth',
+            hasPendingChanges: true,
+            message: 'Tersimpan lokal · Klik Sinkron untuk sinkron Cloud',
+          }));
+          if (manual) {
+            notify(
+              'warning',
+              'Hubungkan akun Google terverifikasi untuk menyinkronkan ke server database.'
+            );
+          }
+          return;
+        }
+
+        const result = await syncCloudDatabase(snapshot, { mode, pushLocal: true });
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 550) {
+          await new Promise((r) => setTimeout(r, 550 - elapsed));
+        }
+
+        setStudents(result.merged.students);
+        storage.saveStudents(result.merged.students);
+        setMaterials(result.merged.materials);
+        storage.saveMaterials(result.merged.materials);
+        setGlossary(result.merged.glossary);
+        storage.saveGlossary(result.merged.glossary);
+        setPackages(result.merged.packages);
+        storage.savePackages(result.merged.packages);
+        setSettings(result.merged.settings);
+        storage.saveSettings(result.merged.settings);
+        setResults(result.merged.results);
+        storage.saveResults(result.merged.results);
+        setAccounts(result.merged.accounts);
+        storage.saveAccounts(result.merged.accounts);
+
+        setCloudSyncState({
+          status: 'synced',
+          message:
+            mode === 'draft_and_deploy'
+              ? 'Cloud Aktif (Draf & Deploy)'
+              : 'Draf Cloud Tersinkron',
+          lastSyncedAt: result.syncedAt,
+          draftRevision: result.draftRevision,
+          deployedRevision: result.deployedRevision,
+          hasPendingChanges: false,
+        });
+
+        if (manual) {
+          notify(
+            'success',
+            mode === 'draft_and_deploy'
+              ? 'Database Cloud (Draf & Deploy) berhasil disinkronkan!'
+              : 'Draf database berhasil disinkronkan ke Cloud.'
+          );
+        }
+      } catch (error) {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 450) {
+          await new Promise((r) => setTimeout(r, 450 - elapsed));
+        }
+        const friendly = parseCloudSyncError(error);
+        markPendingCloudDirty(true);
+        setCloudSyncState((prev) => ({
+          ...prev,
+          status: 'error',
+          hasPendingChanges: true,
+          message: friendly,
+        }));
+        if (manual) {
+          notify('error', friendly);
+        }
+      }
+    },
+    [notify]
+  );
+
+  const triggerAutoSync = useCallback(
+    (updatedSnapshot: PortalSnapshotData) => {
+      markPendingCloudDirty(true);
+      setCloudSyncState((prev) => ({
+        ...prev,
+        status: 'syncing',
+        hasPendingChanges: true,
+        message: 'Menyinkronkan Database...',
+      }));
+      if (syncTimerRef.current) {
+        window.clearTimeout(syncTimerRef.current);
+      }
+      syncTimerRef.current = window.setTimeout(() => {
+        void runCloudSync({
+          mode: 'draft_and_deploy',
+          manual: false,
+          snapshot: updatedSnapshot,
+        });
+      }, 120);
+    },
+    [runCloudSync]
+  );
+
+  const handleConnectCloudAuth = async () => {
+    try {
+      const user = await signInCloudAdminWithGoogle();
+      setCloudUser(user);
+      notify('success', `Terhubung ke Google Cloud (${user.email || user.displayName}).`);
+      await runCloudSync({ mode: 'draft_and_deploy', manual: true });
+    } catch (error) {
+      notify('error', parseCloudSyncError(error));
+    }
+  };
+
+  const handleDisconnectCloudAuth = async () => {
+    try {
+      await signOutCloudAdmin();
+      setCloudUser(null);
+      notify('info', 'Koneksi Google Cloud diputus.');
+    } catch (error) {
+      notify('error', parseCloudSyncError(error));
+    }
+  };
+
+  // Persisted setters (each triggers automatic sync & spinning indicator)
   const handleSaveStudents = (next: Student[]) => {
+    recordDeletedEntityIds(
+      'students',
+      latestDataRef.current.students.map((x) => x.id),
+      next.map((x) => x.id)
+    );
     setStudents(next);
     storage.saveStudents(next);
+    const updatedSnapshot = { ...latestDataRef.current, students: next };
+    latestDataRef.current = updatedSnapshot;
+
     if (activeStudent && !isPreviewTest) {
       const updated =
         next.find((s) => s.id === activeStudent.id) ||
@@ -134,36 +392,80 @@ export default function App() {
         });
       }
     }
+    triggerAutoSync(updatedSnapshot);
   };
   const handleSaveMaterials = (next: MaterialItem[]) => {
+    recordDeletedEntityIds(
+      'materials',
+      latestDataRef.current.materials.map((x) => x.id),
+      next.map((x) => x.id)
+    );
     setMaterials(next);
     storage.saveMaterials(next);
+    const updatedSnapshot = { ...latestDataRef.current, materials: next };
+    latestDataRef.current = updatedSnapshot;
+    triggerAutoSync(updatedSnapshot);
   };
   const handleSaveGlossary = (next: GlossaryCard[]) => {
+    recordDeletedEntityIds(
+      'glossary',
+      latestDataRef.current.glossary.map((x) => x.id),
+      next.map((x) => x.id)
+    );
     setGlossary(next);
     storage.saveGlossary(next);
+    const updatedSnapshot = { ...latestDataRef.current, glossary: next };
+    latestDataRef.current = updatedSnapshot;
+    triggerAutoSync(updatedSnapshot);
   };
   const handleSavePackages = (next: QuestionPackage[]) => {
+    recordDeletedEntityIds(
+      'packages',
+      latestDataRef.current.packages.map((x) => x.id),
+      next.map((x) => x.id)
+    );
     setPackages(next);
     storage.savePackages(next);
+    const updatedSnapshot = { ...latestDataRef.current, packages: next };
+    latestDataRef.current = updatedSnapshot;
     if (activeStudent && !isPreviewTest) {
       const kept =
         assignedPkg &&
         next.find((p) => p.id === assignedPkg.id && p.active && p.questions.length > 0);
       setAssignedPkg(kept || assignAntiCheatPackage(activeStudent, next));
     }
+    triggerAutoSync(updatedSnapshot);
   };
   const handleSaveSettings = (next: ExamSettings) => {
     setSettings(next);
     storage.saveSettings(next);
+    const updatedSnapshot = { ...latestDataRef.current, settings: next };
+    latestDataRef.current = updatedSnapshot;
+    triggerAutoSync(updatedSnapshot);
   };
   const handleSaveResults = (next: ExamResult[]) => {
+    recordDeletedEntityIds(
+      'results',
+      latestDataRef.current.results.map((x) => x.id),
+      next.map((x) => x.id)
+    );
     setResults(next);
     storage.saveResults(next);
+    const updatedSnapshot = { ...latestDataRef.current, results: next };
+    latestDataRef.current = updatedSnapshot;
+    triggerAutoSync(updatedSnapshot);
   };
   const handleSaveAccounts = (next: TeacherAccount[]) => {
+    recordDeletedEntityIds(
+      'accounts',
+      latestDataRef.current.accounts.map((x) => x.id),
+      next.map((x) => x.id)
+    );
     setAccounts(next);
     storage.saveAccounts(next);
+    const updatedSnapshot = { ...latestDataRef.current, accounts: next };
+    latestDataRef.current = updatedSnapshot;
+    triggerAutoSync(updatedSnapshot);
   };
 
   // Student authentication flow
@@ -378,6 +680,13 @@ export default function App() {
           settings={settings}
           results={results}
           accounts={accounts}
+          cloudSyncState={cloudSyncState}
+          cloudAuthEmail={cloudUser?.email || null}
+          onTriggerCloudSync={(mode = 'draft_and_deploy') =>
+            void runCloudSync({ mode, manual: true })
+          }
+          onConnectCloudAuth={() => void handleConnectCloudAuth()}
+          onDisconnectCloudAuth={() => void handleDisconnectCloudAuth()}
           onSaveStudents={handleSaveStudents}
           onSaveMaterials={handleSaveMaterials}
           onSaveGlossary={handleSaveGlossary}
@@ -416,6 +725,17 @@ export default function App() {
         state={confirmState}
         onClose={() => setConfirmState(null)}
       />
+
+      {cloudSyncState.status === 'syncing' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="no-print fixed bottom-5 left-5 z-[60] pointer-events-none inline-flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-[#0F172A] text-white shadow-xl border border-white/15 text-xs font-bold"
+        >
+          <RefreshCw className="w-4 h-4 text-[#38BDF8] animate-spin shrink-0" />
+          <span>Menyinkronkan Database...</span>
+        </div>
+      )}
 
       <ToastContainer
         toasts={toasts}

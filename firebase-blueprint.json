@@ -1,0 +1,777 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Verified administrator or teacher granted Cloud Firestore management access.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 180
+        },
+        "role": {
+          "type": "string",
+          "enum": ["superadmin", "guru"],
+          "maxLength": 20
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "fullName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PortalPublicSettings": {
+      "title": "PortalPublicSettings",
+      "description": "Published portal configuration, branding, subjects, and exam schedule without secrets.",
+      "type": "object",
+      "properties": {
+        "durationMinutes": {
+          "type": "number"
+        },
+        "scheduleEnabled": {
+          "type": "boolean"
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10
+        },
+        "endTime": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 10
+        },
+        "hardCutoff": {
+          "type": "boolean"
+        },
+        "gamePolicy": {
+          "type": "string",
+          "enum": ["free", "locked_by_grade"],
+          "maxLength": 32
+        },
+        "brandName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "brandLogoUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "heroKicker": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "heroTitleLine1": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "heroTitleLine2": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "heroSubtitle": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "subjects": {
+          "type": "array"
+        },
+        "showSubjectsOnLanding": {
+          "type": "boolean"
+        },
+        "showSubjectsInLobby": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "durationMinutes",
+        "scheduleEnabled",
+        "startTime",
+        "endTime",
+        "hardCutoff",
+        "gamePolicy",
+        "published",
+        "ownerUid",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentRecord": {
+      "title": "StudentRecord",
+      "description": "Student participant record containing PII isolated strictly to verified admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "nisn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["X", "XI", "XII"],
+          "maxLength": 10
+        },
+        "className": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "absentNo": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "tempatLahir": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tanggalLahir": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "foto": {
+          "type": "string",
+          "maxLength": 400000
+        },
+        "alamat": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "noHp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "jenisKelamin": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Aktif", "Nonaktif"],
+          "maxLength": 20
+        },
+        "waliKelas": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "guruBk": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "tahunAjaran": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "nis", "nisn", "name", "grade", "absentNo", "status", "ownerUid", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "MaterialRecord": {
+      "title": "MaterialRecord",
+      "description": "Published or draft learning module and kisi-kisi record.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "targetGrade": {
+          "type": "string",
+          "enum": ["X", "XI", "XII", "Semua"],
+          "maxLength": 16
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "kisiKisi": {
+          "type": "array"
+        },
+        "sections": {
+          "type": "array"
+        },
+        "externalUrl": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "uploadedDataUrl": {
+          "type": "string",
+          "maxLength": 700000
+        },
+        "uploadedFileName": {
+          "type": "string",
+          "maxLength": 260
+        },
+        "uploadedMimeType": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "htmlContent": {
+          "type": "string",
+          "maxLength": 150000
+        },
+        "updatedAtLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "subject",
+        "targetGrade",
+        "summary",
+        "kisiKisi",
+        "sections",
+        "published",
+        "ownerUid",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GlossaryRecord": {
+      "title": "GlossaryRecord",
+      "description": "Published or draft concept glossary card.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "term": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "targetGrade": {
+          "type": "string",
+          "enum": ["X", "XI", "XII", "Semua"],
+          "maxLength": 16
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "definition": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "applicationTip": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "term",
+        "targetGrade",
+        "category",
+        "definition",
+        "applicationTip",
+        "published",
+        "ownerUid",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuestionPackageRecord": {
+      "title": "QuestionPackageRecord",
+      "description": "Exam question bank package with HOTS items.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "targetGrade": {
+          "type": "string",
+          "enum": ["X", "XI", "XII", "Semua"],
+          "maxLength": 16
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "shuffleOptions": {
+          "type": "boolean"
+        },
+        "questionsPerSession": {
+          "type": "number"
+        },
+        "questions": {
+          "type": "array"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "code",
+        "title",
+        "targetGrade",
+        "active",
+        "shuffleOptions",
+        "questionsPerSession",
+        "questions",
+        "published",
+        "ownerUid",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamResultRecord": {
+      "title": "ExamResultRecord",
+      "description": "Exam evaluation result record restricted strictly to verified admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "nisn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["X", "XI", "XII"],
+          "maxLength": 10
+        },
+        "absentNo": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "packageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "packageCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "packageTitle": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["platformer", "slingshot", "defense", "direct"],
+          "maxLength": 32
+        },
+        "score": {
+          "type": "number"
+        },
+        "correctCount": {
+          "type": "number"
+        },
+        "wrongCount": {
+          "type": "number"
+        },
+        "totalQuestions": {
+          "type": "number"
+        },
+        "durationUsedSeconds": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["TUNTAS", "REMEDIAL"],
+          "maxLength": 20
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "answers": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "nis",
+        "nisn",
+        "studentName",
+        "grade",
+        "absentNo",
+        "packageId",
+        "packageCode",
+        "packageTitle",
+        "gameMode",
+        "score",
+        "correctCount",
+        "wrongCount",
+        "totalQuestions",
+        "durationUsedSeconds",
+        "status",
+        "completedAt",
+        "answers",
+        "ownerUid",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherAccountRecord": {
+      "title": "TeacherAccountRecord",
+      "description": "Local portal credential account restricted strictly to verified admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["superadmin", "guru"],
+          "maxLength": 20
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "username", "passwordHash", "fullName", "role", "ownerUid", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "AdminConfigRecord": {
+      "title": "AdminConfigRecord",
+      "description": "Private admin configuration including webhook URL and Cloud Draft/Deploy sync status.",
+      "type": "object",
+      "properties": {
+        "webhookUrl": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "draftRevision": {
+          "type": "number"
+        },
+        "deployedRevision": {
+          "type": "number"
+        },
+        "syncMode": {
+          "type": "string",
+          "enum": ["draft_and_deploy", "draft_only"],
+          "maxLength": 40
+        },
+        "lastSyncSummary": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["draftRevision", "deployedRevision", "syncMode", "ownerUid", "updatedBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted administrator UIDs authorized for Cloud sync and portal management."
+    },
+    "/portal_public/{docId}": {
+      "schema": { "$ref": "#/entities/PortalPublicSettings" },
+      "description": "Publicly readable deployed settings document ('settings') without sensitive webhook secrets."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentRecord" },
+      "description": "Student records containing PII, strictly restricted to verified admins."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/MaterialRecord" },
+      "description": "Learning materials and kisi-kisi documents (publicly readable only when published == true)."
+    },
+    "/glossary/{glossaryId}": {
+      "schema": { "$ref": "#/entities/GlossaryRecord" },
+      "description": "Concept glossary cards (publicly readable only when published == true)."
+    },
+    "/packages/{packageId}": {
+      "schema": { "$ref": "#/entities/QuestionPackageRecord" },
+      "description": "HOTS exam packages (publicly readable only when published == true)."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/ExamResultRecord" },
+      "description": "Student exam results strictly restricted to verified admins."
+    },
+    "/teacher_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/TeacherAccountRecord" },
+      "description": "Teacher portal account records strictly restricted to verified admins."
+    },
+    "/admin_config/{configId}": {
+      "schema": { "$ref": "#/entities/AdminConfigRecord" },
+      "description": "Private admin sync metadata, draft/deploy revision numbers, and webhook URL."
+    }
+  }
+}
