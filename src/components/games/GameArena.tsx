@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Eye,
@@ -25,6 +26,7 @@ import {
   Question,
   QuestionPackage,
   Student,
+  TargetClass,
 } from '../../types';
 import { soundEngine } from '../../utils/audio';
 import { formatTimeMMSS, getSecondsUntilCutoff, resolvePackageSubject } from '../../utils/security';
@@ -47,8 +49,15 @@ interface GameArenaProps {
   gameMode: GameMode;
   settings: ExamSettings;
   isPreviewTest?: boolean;
+  isGuestPlay?: boolean;
+  availablePackages?: QuestionPackage[];
+  focusGradeFilter?: TargetClass;
+  onFocusGradeFilterChange?: (next: TargetClass) => void;
+  onSelectPackage?: (pkg: QuestionPackage) => void;
+  initialQuestionIdx?: number;
   onFinishExam: (result: ExamResult) => void;
   onExitPreview?: () => void;
+  onExitGuest?: () => void;
 }
 
 const QUESTIONS_PER_LEVEL = 10;
@@ -60,8 +69,15 @@ export const GameArena: React.FC<GameArenaProps> = ({
   gameMode,
   settings,
   isPreviewTest = false,
+  isGuestPlay = false,
+  availablePackages,
+  focusGradeFilter,
+  onFocusGradeFilterChange,
+  onSelectPackage,
+  initialQuestionIdx = 0,
   onFinishExam,
   onExitPreview,
+  onExitGuest,
 }) => {
   const preparedQuestions = useMemo<PreparedQuestion[]>(() => {
     const limit = Math.max(1, Math.min(pkg.questionsPerSession, pkg.questions.length));
@@ -404,11 +420,17 @@ export const GameArena: React.FC<GameArenaProps> = ({
             )}
             <div className="min-w-0 hidden sm:block">
               <div className="text-xs sm:text-sm font-bold truncate">
-                {student.name} · Kelas {student.grade}
+                {isGuestPlay
+                  ? `Latihan Terbuka · Tanpa Login · Kelas ${student.grade}`
+                  : `${student.name} · Kelas ${student.grade}`}
               </div>
               <div className="text-[11px] text-[#FDF6E3]/75 flex items-center gap-2">
                 {gameMode === 'direct' ? (
-                  <span>Mode Latihan &amp; Ujian Langsung</span>
+                  <span>
+                    {isGuestPlay
+                      ? 'Mode Latihan Fokus Tanpa Login'
+                      : 'Mode Latihan & Ujian Langsung'}
+                  </span>
                 ) : (
                   <>
                     <button
@@ -528,6 +550,17 @@ export const GameArena: React.FC<GameArenaProps> = ({
               <EyeOff className="w-4 h-4" />
             </button>
 
+            {isGuestPlay && onExitGuest && (
+              <button
+                type="button"
+                onClick={onExitGuest}
+                className="px-2.5 py-1.5 rounded-lg bg-[#1B4332] hover:bg-[#2D6A4F] border border-[#2D6A4F] text-[#FDF6E3] font-semibold text-xs inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => finalizeExam(answersRef.current)}
@@ -567,6 +600,12 @@ export const GameArena: React.FC<GameArenaProps> = ({
             answers={answers}
             onAnswerLocked={handleDirectAnswerLocked}
             onFinish={() => finalizeExam(answersRef.current)}
+            availablePackages={availablePackages}
+            currentPackage={pkg}
+            gradeFilter={focusGradeFilter}
+            onGradeFilterChange={onFocusGradeFilterChange}
+            onSelectPackage={onSelectPackage}
+            initialQuestionIdx={initialQuestionIdx}
           />
         )}
 

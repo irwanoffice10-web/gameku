@@ -4,12 +4,13 @@ import {
   ArrowRight,
   CheckCircle2,
   Flag,
+  Layers,
   Lock,
   XCircle,
 } from 'lucide-react';
-import { AnswerRecord, Question } from '../../types';
+import { AnswerRecord, Question, QuestionPackage, TargetClass } from '../../types';
 import { soundEngine } from '../../utils/audio';
-import { getOptionLetter, isMultiRowBS } from '../../utils/security';
+import { getOptionLetter, isMultiRowBS, resolvePackageSubject } from '../../utils/security';
 import { StimulusRenderer } from '../StimulusRenderer';
 
 export interface DirectExamItem {
@@ -24,6 +25,12 @@ interface DirectExamArenaProps {
   answers: AnswerRecord[];
   onAnswerLocked: (item: DirectExamItem, selectedIndices: number[], isCorrect: boolean) => void;
   onFinish: () => void;
+  availablePackages?: QuestionPackage[];
+  currentPackage?: QuestionPackage;
+  gradeFilter?: TargetClass;
+  onGradeFilterChange?: (next: TargetClass) => void;
+  onSelectPackage?: (pkg: QuestionPackage) => void;
+  initialQuestionIdx?: number;
 }
 
 export const DirectExamArena: React.FC<DirectExamArenaProps> = ({
@@ -31,8 +38,23 @@ export const DirectExamArena: React.FC<DirectExamArenaProps> = ({
   answers,
   onAnswerLocked,
   onFinish,
+  availablePackages,
+  currentPackage,
+  gradeFilter: controlledGradeFilter,
+  onGradeFilterChange,
+  onSelectPackage,
+  initialQuestionIdx = 0,
 }) => {
-  const [currentIdx, setCurrentIdx] = useState(0);
+  const [localGradeFilter, setLocalGradeFilter] = useState<TargetClass>('Semua');
+  const activeGradeFilter = controlledGradeFilter ?? localGradeFilter;
+  const setGradeFilter = (next: TargetClass) => {
+    if (onGradeFilterChange) onGradeFilterChange(next);
+    else setLocalGradeFilter(next);
+  };
+
+  const [currentIdx, setCurrentIdx] = useState(() =>
+    Math.max(0, Math.min(items.length - 1, initialQuestionIdx))
+  );
   const currentItem = items[currentIdx];
   const existingRecord = answers.find((a) => a.questionId === currentItem?.question.id);
 
@@ -105,9 +127,74 @@ export const DirectExamArena: React.FC<DirectExamArenaProps> = ({
     onAnswerLocked(currentItem, finalSelection, ok);
   };
 
+  const filteredPackages =
+    availablePackages && availablePackages.length > 0
+      ? availablePackages.filter(
+          (p) =>
+            activeGradeFilter === 'Semua' ||
+            p.targetGrade === activeGradeFilter ||
+            p.targetGrade === 'Semua'
+        )
+      : [];
+
   return (
     <div className="h-full overflow-y-auto bg-[#FDF6E3] text-[#1B4332] p-3 sm:p-6">
       <div className="max-w-5xl mx-auto space-y-4 pb-10">
+        {/* Multi Paket Soal & Kelas Switcher */}
+        {availablePackages && availablePackages.length > 1 && currentPackage && onSelectPackage && (
+          <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#1B4332] shrink-0">
+              <Layers className="w-4 h-4 text-[#0D9488]" />
+              <span>Multi Paket Soal:</span>
+            </div>
+            <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div className="sm:col-span-4">
+                <select
+                  aria-label="Pilih kelas paket soal"
+                  value={activeGradeFilter}
+                  onChange={(e) => {
+                    const nextGrade = e.target.value as TargetClass;
+                    setGradeFilter(nextGrade);
+                    const matching = availablePackages.filter(
+                      (p) =>
+                        nextGrade === 'Semua' ||
+                        p.targetGrade === nextGrade ||
+                        p.targetGrade === 'Semua'
+                    );
+                    if (matching.length > 0 && !matching.some((p) => p.id === currentPackage.id)) {
+                      onSelectPackage(matching[0]);
+                    }
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D8CEB4] bg-white text-xs font-semibold text-[#1B4332] focus:outline-none focus:ring-2 focus:ring-[#0D9488]"
+                >
+                  <option value="Semua">Semua Kelas</option>
+                  <option value="X">Kelas X</option>
+                  <option value="XI">Kelas XI</option>
+                  <option value="XII">Kelas XII</option>
+                </select>
+              </div>
+              <div className="sm:col-span-8">
+                <select
+                  aria-label="Pilih paket soal yang dikerjakan"
+                  value={currentPackage.id}
+                  onChange={(e) => {
+                    const picked = availablePackages.find((p) => p.id === e.target.value);
+                    if (picked) onSelectPackage(picked);
+                  }}
+                  className="w-full px-3 py-2 rounded-xl border border-[#D8CEB4] bg-white text-xs font-semibold text-[#1B4332] focus:outline-none focus:ring-2 focus:ring-[#0D9488]"
+                >
+                  {(filteredPackages.length > 0 ? filteredPackages : availablePackages).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      [{p.code}] {p.title} ({resolvePackageSubject(p)} · Kelas {p.targetGrade} ·{' '}
+                      {Math.min(p.questionsPerSession, p.questions.length)} Soal)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Question Number Navigator */}
         <div className="bg-[#FFFDF7] border border-[#E5DEC9] rounded-2xl p-3.5 sm:p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">

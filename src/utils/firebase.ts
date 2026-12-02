@@ -88,6 +88,11 @@ export function parseCloudSyncError(error: unknown): string {
   if (low.includes('the client is offline') || low.includes('unavailable')) {
     return 'Koneksi ke server database terputus (offline). Perubahan tersimpan lokal dan siap disinkronkan ulang.';
   }
+  if (low.includes('unauthorized-domain')) {
+    const host =
+      typeof window !== 'undefined' ? window.location.hostname : 'domain aplikasi ini';
+    return `Domain "${host}" belum terdaftar di Authorized Domains Firebase Authentication. Tambahkan "${host}" di Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
   if (low.includes('popup-closed-by-user') || low.includes('cancelled-popup-request')) {
     return 'Login Google dibatalkan sebelum selesai.';
   }

@@ -21,9 +21,11 @@ import {
   ExamSettings,
   GameMode,
   GlossaryCard,
+  GradeLevel,
   MaterialItem,
   QuestionPackage,
   Student,
+  TargetClass,
   TeacherAccount,
 } from './types';
 import {
@@ -102,6 +104,9 @@ export default function App() {
   const [runPackage, setRunPackage] = useState<QuestionPackage | null>(null);
   const [activeGameMode, setActiveGameMode] = useState<GameMode>('platformer');
   const [isPreviewTest, setIsPreviewTest] = useState(false);
+  const [isGuestPlay, setIsGuestPlay] = useState(false);
+  const [initialFocusQuestionIdx, setInitialFocusQuestionIdx] = useState(0);
+  const [focusGradeFilter, setFocusGradeFilter] = useState<TargetClass>('Semua');
   const [latestResult, setLatestResult] = useState<ExamResult | null>(null);
 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -365,7 +370,7 @@ export default function App() {
     const updatedSnapshot = { ...latestDataRef.current, students: next };
     latestDataRef.current = updatedSnapshot;
 
-    if (activeStudent && !isPreviewTest) {
+    if (activeStudent && !isPreviewTest && !isGuestPlay) {
       const updated =
         next.find((s) => s.id === activeStudent.id) ||
         next.find(
@@ -428,7 +433,7 @@ export default function App() {
     storage.savePackages(next);
     const updatedSnapshot = { ...latestDataRef.current, packages: next };
     latestDataRef.current = updatedSnapshot;
-    if (activeStudent && !isPreviewTest) {
+    if (activeStudent && !isPreviewTest && !isGuestPlay) {
       const kept =
         assignedPkg &&
         next.find((p) => p.id === assignedPkg.id && p.active && p.questions.length > 0);
@@ -486,6 +491,7 @@ export default function App() {
     setRunPackage(null);
     setAuthModalOpen(false);
     setIsPreviewTest(false);
+    setIsGuestPlay(false);
     setView('lobby');
     if (pkg) {
       notify('success', `Selamat datang, ${student.name}! Paket ${pkg.code} siap.`);
@@ -498,7 +504,12 @@ export default function App() {
   };
 
   const handleOpenStudentGateOrLobby = () => {
-    if (activeStudent && !isPreviewTest && isStudentActiveStatus(activeStudent.status)) {
+    if (
+      activeStudent &&
+      !isPreviewTest &&
+      !isGuestPlay &&
+      isStudentActiveStatus(activeStudent.status)
+    ) {
       const pkg =
         assignedPkg && assignedPkg.active && assignedPkg.questions.length > 0
           ? assignedPkg
@@ -517,20 +528,118 @@ export default function App() {
     setActiveStudent(null);
     setAssignedPkg(null);
     setRunPackage(null);
+    setIsGuestPlay(false);
     setView('landing');
     notify('info', 'Anda telah logout dari sesi siswa.');
   };
 
-  const handleStartGame = (mode: GameMode, overridePackage?: QuestionPackage) => {
+  const handleStartGame = (
+    mode: GameMode,
+    overridePackage?: QuestionPackage,
+    startQuestionIdx = 0
+  ) => {
     const targetPkg = overridePackage || assignedPkg;
     if (!activeStudent || !targetPkg) return;
     setRunPackage(overridePackage || null);
     setActiveGameMode(mode);
+    setInitialFocusQuestionIdx(startQuestionIdx);
     setIsPreviewTest(false);
+    setIsGuestPlay(false);
     setView('game');
   };
 
+  const handlePlayPublicArena = (
+    mode: GameMode,
+    overridePackage?: QuestionPackage,
+    startQuestionIdx = 0
+  ) => {
+    const preferredGrade: GradeLevel | null =
+      mode === 'platformer'
+        ? 'X'
+        : mode === 'slingshot'
+        ? 'XI'
+        : mode === 'defense'
+        ? 'XII'
+        : null;
+
+    const validPackages = packages.filter((p) => p.questions.length > 0);
+    const activeValid = validPackages.filter((p) => p.active);
+    const pool = activeValid.length > 0 ? activeValid : validPackages;
+
+    const pickedPkg =
+      overridePackage ||
+      (preferredGrade
+        ? pool.find((p) => p.targetGrade === preferredGrade) ||
+          pool.find((p) => p.targetGrade === 'Semua')
+        : pool.find((p) => p.targetGrade === 'Semua')) ||
+      pool[0];
+
+    if (!pickedPkg) {
+      notify('warning', 'Belum ada paket soal yang tersedia untuk dimainkan.');
+      return;
+    }
+
+    const hasLoggedInStudent =
+      Boolean(activeStudent) &&
+      !isPreviewTest &&
+      !isGuestPlay &&
+      isStudentActiveStatus(activeStudent?.status);
+
+    if (hasLoggedInStudent && activeStudent) {
+      const targetPkg =
+        overridePackage ||
+        (preferredGrade && pickedPkg.targetGrade === preferredGrade
+          ? pickedPkg
+          : assignedPkg && assignedPkg.active && assignedPkg.questions.length > 0
+          ? assignedPkg
+          : pickedPkg);
+      setRunPackage(targetPkg);
+      setActiveGameMode(mode);
+      setInitialFocusQuestionIdx(startQuestionIdx);
+      setIsPreviewTest(false);
+      setIsGuestPlay(false);
+      setView('game');
+      return;
+    }
+
+    const guestGrade: GradeLevel =
+      pickedPkg.targetGrade !== 'Semua' ? pickedPkg.targetGrade : preferredGrade || 'X';
+
+    setActiveStudent({
+      id: 'guest-practice',
+      nis: 'LATIHAN',
+      nisn: 'TANPA-LOGIN',
+      name: 'Peserta Latihan',
+      grade: guestGrade,
+      absentNo: '-',
+    });
+    setAssignedPkg(pickedPkg);
+    setRunPackage(null);
+    setActiveGameMode(mode);
+    setInitialFocusQuestionIdx(startQuestionIdx);
+    setFocusGradeFilter(overridePackage ? overridePackage.targetGrade : 'Semua');
+    setIsPreviewTest(false);
+    setIsGuestPlay(true);
+    setView('game');
+  };
+
+  const handleExitGuestArena = () => {
+    setIsGuestPlay(false);
+    setInitialFocusQuestionIdx(0);
+    setRunPackage(null);
+    setActiveStudent(null);
+    setAssignedPkg(null);
+    setView('landing');
+  };
+
   const handleFinishExam = async (result: ExamResult) => {
+    if (isGuestPlay || activeStudent?.id === 'guest-practice') {
+      setRunPackage(null);
+      setLatestResult(result);
+      setView('result');
+      return;
+    }
+
     const updatedResults = [result, ...results];
     handleSaveResults(updatedResults);
     setRunPackage(null);
@@ -596,6 +705,7 @@ export default function App() {
     setRunPackage(null);
     setActiveGameMode(mode);
     setIsPreviewTest(true);
+    setIsGuestPlay(false);
     setView('game');
   };
 
@@ -608,8 +718,9 @@ export default function App() {
           glossary={glossary}
           settings={settings}
           adminSession={adminSession}
-          studentSession={!isPreviewTest ? activeStudent : null}
+          studentSession={!isPreviewTest && !isGuestPlay ? activeStudent : null}
           onOpenStudentGate={handleOpenStudentGateOrLobby}
+          onPlayPublicArena={handlePlayPublicArena}
           onOpenAdminLoginOrDashboard={handleOpenAdmin}
           onOpenMaterial={(m) => setViewingMaterial(m)}
         />
@@ -631,40 +742,96 @@ export default function App() {
         />
       )}
 
-      {view === 'game' && activeStudent && (runPackage || assignedPkg) && (
-        <GameArena
-          student={activeStudent}
-          pkg={(runPackage || assignedPkg)!}
-          gameMode={activeGameMode}
-          settings={settings}
-          isPreviewTest={isPreviewTest}
-          onFinishExam={handleFinishExam}
-          onExitPreview={() => {
-            setIsPreviewTest(false);
-            setRunPackage(null);
-            const saved = storage.getStudentSession();
-            const restored = saved
-              ? students.find(
-                  (s) =>
-                    isStudentActiveStatus(s.status) &&
-                    ((saved.studentId && s.id === saved.studentId) ||
-                      (isStudentIdMatch(s.nis, saved.nis) && isStudentIdMatch(s.nisn, saved.nisn)))
-                ) ?? null
-              : null;
-            setActiveStudent(restored);
-            setAssignedPkg(
-              restored ? assignAntiCheatPackage(restored, packages) : null
-            );
-            setView('admin');
-          }}
-        />
-      )}
+      {view === 'game' && activeStudent && (runPackage || assignedPkg) && (() => {
+        const currentGamePkg = (runPackage || assignedPkg)!;
+        const withQuestions = packages.filter((p) => p.questions.length > 0);
+        const activeOnly = withQuestions.filter((p) => p.active);
+        const basePool = activeOnly.length > 0 ? activeOnly : withQuestions;
+        const focusPackages =
+          isGuestPlay || isPreviewTest || settings.gamePolicy === 'free'
+            ? basePool
+            : basePool.filter(
+                (p) => p.targetGrade === activeStudent.grade || p.targetGrade === 'Semua'
+              );
+
+        return (
+          <GameArena
+            key={`${activeGameMode}-${currentGamePkg.id}`}
+            student={activeStudent}
+            pkg={currentGamePkg}
+            gameMode={activeGameMode}
+            settings={settings}
+            isPreviewTest={isPreviewTest}
+            isGuestPlay={isGuestPlay}
+            availablePackages={focusPackages}
+            focusGradeFilter={focusGradeFilter}
+            onFocusGradeFilterChange={setFocusGradeFilter}
+            initialQuestionIdx={initialFocusQuestionIdx}
+            onSelectPackage={(pickedPkg) => {
+              setInitialFocusQuestionIdx(0);
+              if (isGuestPlay) {
+                setAssignedPkg(pickedPkg);
+                setRunPackage(null);
+                setActiveStudent((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        grade:
+                          pickedPkg.targetGrade !== 'Semua'
+                            ? pickedPkg.targetGrade
+                            : prev.grade,
+                      }
+                    : prev
+                );
+              } else {
+                setRunPackage(pickedPkg);
+              }
+            }}
+            onFinishExam={handleFinishExam}
+            onExitGuest={handleExitGuestArena}
+            onExitPreview={() => {
+              setIsPreviewTest(false);
+              setIsGuestPlay(false);
+              setInitialFocusQuestionIdx(0);
+              setRunPackage(null);
+              const saved = storage.getStudentSession();
+              const restored = saved
+                ? students.find(
+                    (s) =>
+                      isStudentActiveStatus(s.status) &&
+                      ((saved.studentId && s.id === saved.studentId) ||
+                        (isStudentIdMatch(s.nis, saved.nis) && isStudentIdMatch(s.nisn, saved.nisn)))
+                  ) ?? null
+                : null;
+              setActiveStudent(restored);
+              setAssignedPkg(
+                restored ? assignAntiCheatPackage(restored, packages) : null
+              );
+              setView('admin');
+            }}
+          />
+        );
+      })()}
 
       {view === 'result' && latestResult && (
         <ResultScreen
           result={latestResult}
+          onReturnStudentLobby={
+            activeStudent && !isGuestPlay && !isPreviewTest
+              ? () => {
+                  setLatestResult(null);
+                  setView('lobby');
+                }
+              : undefined
+          }
           onReturnHome={() => {
             setLatestResult(null);
+            if (isGuestPlay) {
+              setIsGuestPlay(false);
+              setActiveStudent(null);
+              setAssignedPkg(null);
+              setRunPackage(null);
+            }
             setView('landing');
           }}
         />

@@ -74,6 +74,7 @@ import { NusaQuestBookLogo } from './StorybookArt';
 import { StudentAvatar } from './StudentAvatar';
 import { ConfirmState, ToastType } from './ToastConfirm';
 import type { CloudSyncMode, CloudSyncState } from '../utils/cloudSync';
+import { FIREBASE_CONSOLE_INFO } from '../utils/firebase';
 
 interface AdminDashboardProps {
   session: ActiveAdminSession;
@@ -5069,6 +5070,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </button>
                       )}
                     </div>
+
+                    {cloudSyncState.status === 'error' && (
+                      <div className="mt-2 p-2.5 rounded-lg bg-red-50 border border-red-200 text-[11px] text-red-900 space-y-1.5">
+                        <div className="font-semibold">{cloudSyncState.message}</div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono bg-white px-2 py-0.5 rounded border border-red-200">
+                            {typeof window !== 'undefined' ? window.location.hostname : ''}
+                          </span>
+                          <a
+                            href={`https://console.firebase.google.com/project/${FIREBASE_CONSOLE_INFO.projectId}/authentication/settings`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-bold text-[#1D4ED8] underline"
+                          >
+                            Buka Firebase Authorized Domains →
+                          </a>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2.5">

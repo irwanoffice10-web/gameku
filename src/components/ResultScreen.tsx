@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, CheckCircle2, Download, Home, Printer, XCircle } from 'lucide-react';
+import { Award, CheckCircle2, Download, GraduationCap, Home, Printer, XCircle } from 'lucide-react';
 import { AnswerRecord, ExamResult } from '../types';
 import {
   escapeHtml,
@@ -13,6 +13,7 @@ import { renderStimulusToSafeHtml, StimulusRenderer } from './StimulusRenderer';
 
 interface ResultScreenProps {
   result: ExamResult;
+  onReturnStudentLobby?: () => void;
   onReturnHome: () => void;
 }
 
@@ -24,7 +25,11 @@ function formatRecordAnswer(a: AnswerRecord, indices: number[]): string {
   return indices.map((i) => `${getOptionLetter(i)}. ${a.options[i] ?? ''}`).join('; ');
 }
 
-export const ResultScreen: React.FC<ResultScreenProps> = ({ result, onReturnHome }) => {
+export const ResultScreen: React.FC<ResultScreenProps> = ({
+  result,
+  onReturnStudentLobby,
+  onReturnHome,
+}) => {
   const [filter, setFilter] = useState<'all' | 'wrong' | 'correct'>('all');
 
   const filteredAnswers = result.answers.filter((a) => {
@@ -194,13 +199,23 @@ export const ResultScreen: React.FC<ResultScreenProps> = ({ result, onReturnHome
               <Printer className="w-4 h-4" />
               Cetak Hasil & Pembahasan
             </button>
+            {onReturnStudentLobby && (
+              <button
+                type="button"
+                onClick={onReturnStudentLobby}
+                className="px-4 py-2 rounded-xl bg-[#1B4332] hover:bg-[#143325] text-[#FDF6E3] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <GraduationCap className="w-4 h-4" />
+                Beranda Siswa
+              </button>
+            )}
             <button
               type="button"
               onClick={onReturnHome}
-              className="px-4 py-2 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1B4332] text-xs font-bold inline-flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#1B4332] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <Home className="w-4 h-4" />
-              Kembali ke Beranda
+              Home
             </button>
           </div>
         </div>

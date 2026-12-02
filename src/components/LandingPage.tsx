@@ -24,6 +24,7 @@ import arenaSlingshotImg from '../assets/images/arena_slingshot_tile_17961523650
 import {
   ActiveAdminSession,
   ExamSettings,
+  GameMode,
   GlossaryCard,
   MaterialItem,
   QuestionPackage,
@@ -37,6 +38,7 @@ import {
   resolvePackageSubject,
   resolvePortalBranding,
 } from '../utils/security';
+import { FocusPackagePickerModal } from './FocusPackagePickerModal';
 import {
   ArenaDefenseIllustration,
   ArenaDirectIllustration,
@@ -57,6 +59,11 @@ interface LandingPageProps {
   adminSession: ActiveAdminSession | null;
   studentSession: Student | null;
   onOpenStudentGate: () => void;
+  onPlayPublicArena: (
+    mode: GameMode,
+    overridePackage?: QuestionPackage,
+    startQuestionIdx?: number
+  ) => void;
   onOpenAdminLoginOrDashboard: () => void;
   onOpenMaterial: (m: MaterialItem) => void;
 }
@@ -98,6 +105,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   adminSession,
   studentSession,
   onOpenStudentGate,
+  onPlayPublicArena,
   onOpenAdminLoginOrDashboard,
   onOpenMaterial,
 }) => {
@@ -107,6 +115,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [materialOffset, setMaterialOffset] = useState(0);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [focusPickerOpen, setFocusPickerOpen] = useState(false);
 
   const markImageFailed = (key: string) => {
     setFailedImages((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
@@ -251,13 +260,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       id: 'topic-direct',
       variant: 'direct',
       label: 'Mode Fokus',
-      onClick: onOpenStudentGate,
+      onClick: () => setFocusPickerOpen(true),
     },
   ];
 
-  const arenaItems = [
+  const arenaItems: {
+    id: string;
+    mode: GameMode;
+    title: string;
+    subtitle: string;
+    imgSrc?: string;
+    imgKey?: string;
+    fallbackBg?: string;
+    svgElement?: React.ReactNode;
+  }[] = [
     {
       id: 'arena-platformer',
+      mode: 'platformer',
       title: 'Ekspedisi Rimba',
       subtitle: 'Platformer · Kelas X',
       imgSrc: arenaPlatformerImg,
@@ -266,6 +285,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     },
     {
       id: 'arena-slingshot',
+      mode: 'slingshot',
       title: 'Ketapel Prasasti',
       subtitle: 'Slingshot · Kelas XI',
       imgSrc: arenaSlingshotImg,
@@ -274,12 +294,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     },
     {
       id: 'arena-defense',
+      mode: 'defense',
       title: 'Benteng Cendekia',
       subtitle: 'Lane Defense · Kelas XII',
       svgElement: <ArenaDefenseIllustration />,
     },
     {
       id: 'arena-direct',
+      mode: 'direct',
       title: 'Mode Fokus',
       subtitle: 'Tanpa Game · Semua Kelas',
       svgElement: <ArenaDirectIllustration />,
@@ -926,7 +948,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={onOpenStudentGate}
+                    onClick={() => {
+                      if (item.mode === 'direct') {
+                        setFocusPickerOpen(true);
+                      } else {
+                        onPlayPublicArena(item.mode);
+                      }
+                    }}
                     className="group bg-white rounded-3xl p-3 border border-[#CBECE9] shadow-xs hover:shadow-md hover:-translate-y-0.5 transition-all text-center flex flex-col items-center"
                   >
                     <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-[#EFFAFC]">
@@ -1244,6 +1272,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
         </div>
       </footer>
+
+      <FocusPackagePickerModal
+        open={focusPickerOpen}
+        packages={packages}
+        settings={settings}
+        onClose={() => setFocusPickerOpen(false)}
+        onConfirm={(pkg, startQuestionIdx) => {
+          setFocusPickerOpen(false);
+          onPlayPublicArena('direct', pkg, startQuestionIdx);
+        }}
+      />
     </div>
   );
 };
