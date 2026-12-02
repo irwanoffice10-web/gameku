@@ -28,9 +28,15 @@ import {
   MaterialItem,
   QuestionPackage,
   Student,
+  SubjectItem,
   TargetClass,
 } from '../types';
-import { isWithinSchedule, resolvePortalBranding } from '../utils/security';
+import {
+  isWithinSchedule,
+  resolveExamSubjects,
+  resolvePackageSubject,
+  resolvePortalBranding,
+} from '../utils/security';
 import {
   ArenaDefenseIllustration,
   ArenaDirectIllustration,
@@ -96,6 +102,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenMaterial,
 }) => {
   const [gradeFilter, setGradeFilter] = useState<TargetClass>('Semua');
+  const [subjectFilter, setSubjectFilter] = useState<string>('Semua');
   const [libraryTab, setLibraryTab] = useState<'materi' | 'ringkasan'>('materi');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [materialOffset, setMaterialOffset] = useState(0);
@@ -107,13 +114,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   const branding = resolvePortalBranding(settings);
   const showCustomLogo = Boolean(branding.brandLogoUrl && !failedImages['brand-logo']);
-  const activePackagesCount = packages.filter((p) => p.active && p.questions.length > 0).length;
+  const activePackages = packages.filter((p) => p.active && p.questions.length > 0);
+  const activePackagesCount = activePackages.length;
   const schedule = isWithinSchedule(settings);
 
-  const filteredMaterials =
-    gradeFilter === 'Semua'
-      ? materials
-      : materials.filter((m) => m.targetGrade === gradeFilter || m.targetGrade === 'Semua');
+  const showSubjectsOnLanding = settings.showSubjectsOnLanding !== false;
+  const configuredSubjects = resolveExamSubjects(settings);
+  const landingSubjects: SubjectItem[] = configuredSubjects.filter(
+    (s) => s.active && s.showOnLanding
+  );
+  const effectiveSubjectFilter =
+    showSubjectsOnLanding &&
+    subjectFilter !== 'Semua' &&
+    landingSubjects.some((s) => s.name === subjectFilter)
+      ? subjectFilter
+      : 'Semua';
+
+  const matchesSubject = (text: string, subjName: string) =>
+    text.toLowerCase().includes(subjName.toLowerCase());
+
+  const filteredMaterials = materials.filter((m) => {
+    const gradeOk =
+      gradeFilter === 'Semua' || m.targetGrade === gradeFilter || m.targetGrade === 'Semua';
+    const subjOk =
+      effectiveSubjectFilter === 'Semua' ||
+      matchesSubject(`${m.subject} ${m.title}`, effectiveSubjectFilter);
+    return gradeOk && subjOk;
+  });
 
   const filteredGlossary =
     gradeFilter === 'Semua'
@@ -160,6 +187,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   const handleSelectGradeFilter = (next: TargetClass) => {
     setGradeFilter(next);
+    setMaterialOffset(0);
+  };
+
+  const handleSelectSubjectFilter = (subjName: string) => {
+    setSubjectFilter(subjName);
     setMaterialOffset(0);
   };
 
@@ -650,6 +682,83 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               </div>
             </div>
+
+            {showSubjectsOnLanding && landingSubjects.length > 0 && (
+              <div className="bg-[#F7FCFD] border border-[#D8EFF3] rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-sm sm:text-base font-bold text-[#134E4A]">
+                      Mata Pelajaran Aktif ({landingSubjects.length})
+                    </h3>
+                    <p className="text-xs text-[#4B6B68]">
+                      Pilih mata pelajaran untuk menyaring modul &amp; melihat ketersediaan paket soal.
+                    </p>
+                  </div>
+                  {effectiveSubjectFilter !== 'Semua' && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSubjectFilter('Semua')}
+                      className="text-xs font-bold text-[#1D4ED8] hover:underline"
+                    >
+                      Tampilkan Semua Mapel
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {landingSubjects.map((subj) => {
+                    const isSelected = effectiveSubjectFilter === subj.name;
+                    const matCount = materials.filter((m) =>
+                      matchesSubject(`${m.subject} ${m.title}`, subj.name)
+                    ).length;
+                    const pkgCount = activePackages.filter((p) =>
+                      matchesSubject(`${resolvePackageSubject(p)} ${p.title}`, subj.name)
+                    ).length;
+
+                    return (
+                      <button
+                        key={subj.id}
+                        type="button"
+                        onClick={() => {
+                          setLibraryTab('materi');
+                          handleSelectSubjectFilter(isSelected ? 'Semua' : subj.name);
+                          if (subj.targetGrade !== 'Semua') {
+                            handleSelectGradeFilter(subj.targetGrade);
+                          }
+                        }}
+                        className={`text-left p-3.5 rounded-xl border transition-all flex flex-col justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-[#EFF6FF] border-[#2563EB] ring-1 ring-[#2563EB]'
+                            : 'bg-white border-[#D8EFF3] hover:border-[#0D9488]'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0369A1]">
+                            {subj.code}
+                          </span>
+                          <span className="text-[11px] font-semibold text-[#4B6B68]">
+                            {subj.targetGrade === 'Semua' ? 'Kelas X–XII' : `Kelas ${subj.targetGrade}`}
+                          </span>
+                        </div>
+                        <div>
+                          <div className="font-display font-bold text-sm text-[#0F172A]">
+                            {subj.name}
+                          </div>
+                          {subj.description && (
+                            <p className="text-[11px] text-[#4B6B68] line-clamp-2 mt-0.5 leading-snug">
+                              {subj.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-semibold text-[#0F766E] tabular-nums pt-1 border-t border-[#EFF7F8]">
+                          {matCount} modul · {pkgCount} paket soal
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {libraryTab === 'materi' ? (
               filteredMaterials.length === 0 ? (

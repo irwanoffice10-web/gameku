@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Clock, GraduationCap, Lock, ShieldCheck, UserCog, X } from 'lucide-react';
 import { ActiveAdminSession, ExamSettings, Student, TeacherAccount } from '../types';
-import { isWithinSchedule, resolvePortalBranding, simpleHash } from '../utils/security';
+import {
+  isStudentActiveStatus,
+  isStudentIdMatch,
+  isWithinSchedule,
+  resolvePortalBranding,
+  simpleHash,
+} from '../utils/security';
 
 export type AuthModalRole = 'student' | 'admin';
 
@@ -67,18 +73,21 @@ export const UnifiedAuthModal: React.FC<UnifiedAuthModalProps> = ({
       return;
     }
 
-    const found = students.find(
-      (s) => s.nis.trim() === cleanNis && s.nisn.trim() === cleanNisn
+    const matches = students.filter(
+      (s) => isStudentIdMatch(s.nis, cleanNis) && isStudentIdMatch(s.nisn, cleanNisn)
     );
+    const found = matches.find((s) => isStudentActiveStatus(s.status)) || matches[0];
     if (!found) {
       setErrorMsg('Kombinasi NIS dan NISN tidak ditemukan dalam database peserta.');
       return;
     }
-    if (found.status && found.status.toLowerCase() === 'nonaktif') {
+    if (!isStudentActiveStatus(found.status)) {
       setErrorMsg('Status peserta Nonaktif. Silakan hubungi Wali Kelas atau Admin.');
       return;
     }
 
+    setNis('');
+    setNisn('');
     onStudentAuthenticated(found);
   };
 

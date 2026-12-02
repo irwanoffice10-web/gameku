@@ -1,4 +1,4 @@
-import { ExamSettings, GameMode, GradeLevel } from '../types';
+import { ExamSettings, GameMode, GradeLevel, QuestionPackage, SubjectItem } from '../types';
 
 export function escapeHtml(input: unknown): string {
   const str = String(input ?? '');
@@ -75,6 +75,57 @@ export function resolvePortalBranding(settings: ExamSettings) {
     heroTitleLine2: settings.heroTitleLine2?.trim() || DEFAULT_PORTAL_BRANDING.heroTitleLine2,
     heroSubtitle: settings.heroSubtitle?.trim() || DEFAULT_PORTAL_BRANDING.heroSubtitle,
   };
+}
+
+export const DEFAULT_SUBJECTS: SubjectItem[] = [
+  {
+    id: 'subj-sosiologi',
+    code: 'SOS',
+    name: 'Sosiologi',
+    targetGrade: 'Semua',
+    active: true,
+    showOnLanding: true,
+    description: 'Kajian gejala sosial, penelitian sosial, permasalahan sosial, konflik & akomodasi.',
+  },
+  {
+    id: 'subj-literasi',
+    code: 'LIT',
+    name: 'Literasi Kritis',
+    targetGrade: 'XII',
+    active: true,
+    showOnLanding: true,
+    description: 'Analisis argumen kritis, logika deduktif, dan evaluasi kebijakan berbasis data.',
+  },
+];
+
+export const SUBJECT_PRESETS: Array<{ code: string; name: string; description: string }> = [
+  { code: 'MAT', name: 'Matematika', description: 'Penalaran numerik, aljabar, geometri, statistika & kalkulus.' },
+  { code: 'IND', name: 'Bahasa Indonesia', description: 'Pemahaman bacaan mendalam, teks argumen & literasi informasi.' },
+  { code: 'ING', name: 'Bahasa Inggris', description: 'Reading comprehension, inference & academic writing analysis.' },
+  { code: 'EKO', name: 'Ekonomi', description: 'Mikroekonomi, makroekonomi, akuntansi & kebijakan fiskal-moneter.' },
+  { code: 'GEO', name: 'Geografi', description: 'Dinamika litosfer, kependudukan, SIG & mitigasi bencana.' },
+  { code: 'SEJ', name: 'Sejarah', description: 'Historiografi, pergerakan nasional & dinamika sejarah kontemporer.' },
+  { code: 'PKN', name: 'Pendidikan Pancasila', description: 'Konstitusi, hak asasi manusia, demokrasi & wawasan nusantara.' },
+  { code: 'BIO', name: 'Biologi', description: 'Struktur sel, genetika, metabolisme, ekologi & evolusi.' },
+  { code: 'FIS', name: 'Fisika', description: 'Mekanika, termodinamika, gelombang, listrik magnet & fisika modern.' },
+  { code: 'KIM', name: 'Kimia', description: 'Stoikiometri, laju reaksi, kesetimbangan, asam-basa & kimia organik.' },
+  { code: 'INF', name: 'Informatika', description: 'Berpikir komputasional, algoritma, struktur data & literasi digital.' },
+];
+
+export function resolveExamSubjects(settings: ExamSettings): SubjectItem[] {
+  if (Array.isArray(settings.subjects)) {
+    return settings.subjects;
+  }
+  return DEFAULT_SUBJECTS;
+}
+
+export function resolvePackageSubject(
+  pkg: Pick<QuestionPackage, 'subject' | 'title'> | null | undefined,
+  fallback = 'Sosiologi'
+): string {
+  if (!pkg) return fallback;
+  if (pkg.subject && pkg.subject.trim()) return pkg.subject.trim();
+  return fallback;
 }
 
 export function formatTimeMMSS(totalSeconds: number): string {
@@ -270,3 +321,35 @@ export function getEmbeddableDocumentUrl(rawUrl: string | undefined): Embeddable
   }
 }
 
+export function normalizeStudentCredential(raw: unknown): string {
+  return String(raw ?? '')
+    .replace(/[\s\u00A0-]+/g, '')
+    .trim();
+}
+
+export function isStudentIdMatch(stored: unknown, input: unknown): boolean {
+  const a = normalizeStudentCredential(stored);
+  const b = normalizeStudentCredential(input);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (/^\d+$/.test(a) && /^\d+$/.test(b)) {
+    const stripA = a.replace(/^0+/, '') || '0';
+    const stripB = b.replace(/^0+/, '') || '0';
+    return stripA === stripB;
+  }
+  return false;
+}
+
+export function isStudentActiveStatus(status?: string | null): boolean {
+  const low = String(status ?? '')
+    .trim()
+    .toLowerCase();
+  if (!low) return true;
+  return (
+    low !== 'nonaktif' &&
+    low !== 'non-aktif' &&
+    low !== 'non aktif' &&
+    low !== 'tidak aktif' &&
+    low !== 'inactive'
+  );
+}

@@ -50,15 +50,20 @@ import {
   QuestionPackage,
   QuestionType,
   Student,
+  SubjectItem,
   TargetClass,
   TeacherAccount,
 } from '../types';
 import {
   DEFAULT_PORTAL_BRANDING,
+  SUBJECT_PRESETS,
   escapeHtml,
   formatClockHHMMSS,
   getGameModeLabel,
+  isStudentActiveStatus,
   isWithinSchedule,
+  resolveExamSubjects,
+  resolvePackageSubject,
   resolvePortalBranding,
   sanitizeUrl,
   simpleHash,
@@ -133,9 +138,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Tab 1 state
   const [draftSettings, setDraftSettings] = useState<ExamSettings>(settings);
+  const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
+  const [subjectForm, setSubjectForm] = useState<{
+    code: string;
+    name: string;
+    targetGrade: TargetClass;
+    active: boolean;
+    showOnLanding: boolean;
+    description: string;
+  }>({
+    code: '',
+    name: '',
+    targetGrade: 'Semua',
+    active: true,
+    showOnLanding: true,
+    description: '',
+  });
 
   // Tab 2 state (Students - Select / Edit / Delete)
-  const [studentFilter, setStudentFilter] = useState<TargetClass>('Semua');
+  const [studentFilter, setStudentFilter] = useState<string>('Semua');
   const [studentSearch, setStudentSearch] = useState('');
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
@@ -191,10 +212,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Tab 4 state (Packages & Questions - Select / Edit / Delete)
   const [selectedPkgId, setSelectedPkgId] = useState<string>(packages[0]?.id || '');
   const [editingPkgMeta, setEditingPkgMeta] = useState(false);
-  const [pkgMetaForm, setPkgMetaForm] = useState({ code: '', title: '' });
+  const [pkgMetaForm, setPkgMetaForm] = useState({ code: '', title: '', subject: '' });
   const [newPkgForm, setNewPkgForm] = useState({
     code: '',
     title: '',
+    subject: 'Sosiologi',
     targetGrade: 'Semua' as TargetClass,
   });
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
@@ -256,12 +278,154 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const schedulePreview = isWithinSchedule(draftSettings, nowClock);
   const selectedPkg = packages.find((p) => p.id === selectedPkgId) || packages[0];
+  const managedSubjects = resolveExamSubjects(draftSettings);
+  const activeSubjects = managedSubjects.filter((s) => s.active);
 
   const scrollToEditor = () => {
     topFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   // --- TAB 1 HANDLERS ---
+  const resetSubjectForm = () => {
+    setEditingSubjectId(null);
+    setSubjectForm({
+      code: '',
+      name: '',
+      targetGrade: 'Semua',
+      active: true,
+      showOnLanding: true,
+      description: '',
+    });
+  };
+
+  const persistSubjectsSettings = (
+    nextSubjects: SubjectItem[],
+    overrides?: Partial<Pick<ExamSettings, 'showSubjectsOnLanding' | 'showSubjectsInLobby'>>
+  ) => {
+    const next: ExamSettings = {
+      ...draftSettings,
+      subjects: nextSubjects,
+      showSubjectsOnLanding:
+        overrides?.showSubjectsOnLanding ?? (draftSettings.showSubjectsOnLanding !== false),
+      showSubjectsInLobby:
+        overrides?.showSubjectsInLobby ?? (draftSettings.showSubjectsInLobby !== false),
+    };
+    setDraftSettings(next);
+    onSaveSettings(next);
+  };
+
+  const handleSaveSubject = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = subjectForm.name.trim();
+    if (!cleanName) {
+      notify('warning', 'Nama Mata Pelajaran wajib diisi.');
+      return;
+    }
+    const cleanCode = (
+      subjectForm.code.trim() ||
+      cleanName
+        .replace(/[^a-zA-Z0-9]/g, '')
+        .slice(0, 3)
+        .toUpperCase() ||
+      'MPL'
+    ).toUpperCase();
+
+    if (editingSubjectId) {
+      const nextSubjects = managedSubjects.map((s) =>
+        s.id === editingSubjectId
+          ? {
+              ...s,
+              code: cleanCode,
+              name: cleanName,
+              targetGrade: subjectForm.targetGrade,
+              active: subjectForm.active,
+              showOnLanding: subjectForm.showOnLanding,
+              description: subjectForm.description.trim(),
+            }
+          : s
+      );
+      persistSubjectsSettings(nextSubjects);
+      notify('success', `Mata pelajaran "${cleanName}" diperbarui.`);
+    } else {
+      if (managedSubjects.some((s) => s.name.toLowerCase() === cleanName.toLowerCase())) {
+        notify('warning', `Mata pelajaran "${cleanName}" sudah ada dalam daftar.`);
+        return;
+      }
+      const created: SubjectItem = {
+        id: `subj-${Date.now()}`,
+        code: cleanCode,
+        name: cleanName,
+        targetGrade: subjectForm.targetGrade,
+        active: subjectForm.active,
+        showOnLanding: subjectForm.showOnLanding,
+        description: subjectForm.description.trim(),
+      };
+      persistSubjectsSettings([...managedSubjects, created]);
+      notify('success', `Mata pelajaran "${cleanName}" ditambahkan.`);
+    }
+    resetSubjectForm();
+  };
+
+  const handleLoadSubjectForEdit = (subj: SubjectItem) => {
+    setEditingSubjectId(subj.id);
+    setSubjectForm({
+      code: subj.code,
+      name: subj.name,
+      targetGrade: subj.targetGrade,
+      active: subj.active,
+      showOnLanding: subj.showOnLanding,
+      description: subj.description || '',
+    });
+  };
+
+  const handleQuickAddPresetSubject = (preset: {
+    code: string;
+    name: string;
+    description: string;
+  }) => {
+    if (managedSubjects.some((s) => s.name.toLowerCase() === preset.name.toLowerCase())) {
+      notify('info', `Mata pelajaran "${preset.name}" sudah tersedia.`);
+      return;
+    }
+    const created: SubjectItem = {
+      id: `subj-${Date.now()}-${preset.code.toLowerCase()}`,
+      code: preset.code,
+      name: preset.name,
+      targetGrade: 'Semua',
+      active: true,
+      showOnLanding: true,
+      description: preset.description,
+    };
+    persistSubjectsSettings([...managedSubjects, created]);
+    notify('success', `Mata pelajaran "${preset.name}" ditambahkan & ditampilkan.`);
+  };
+
+  const handleToggleSubjectProp = (id: string, field: 'active' | 'showOnLanding') => {
+    const nextSubjects = managedSubjects.map((s) =>
+      s.id === id ? { ...s, [field]: !s[field] } : s
+    );
+    persistSubjectsSettings(nextSubjects);
+  };
+
+  const handleDeleteSubject = (subj: SubjectItem) => {
+    if (managedSubjects.length <= 1) {
+      notify('warning', 'Minimal harus tersisa satu mata pelajaran.');
+      return;
+    }
+    askConfirm({
+      title: `Hapus Mata Pelajaran "${subj.name}"?`,
+      message: 'Mata pelajaran akan dihapus dari daftar pengaturan tampilan.',
+      danger: true,
+      confirmLabel: 'Hapus Mapel',
+      onConfirm: () => {
+        const remaining = managedSubjects.filter((s) => s.id !== subj.id);
+        persistSubjectsSettings(remaining);
+        if (editingSubjectId === subj.id) resetSubjectForm();
+        notify('info', `Mata pelajaran "${subj.name}" dihapus.`);
+      },
+    });
+  };
+
   const handleSaveSettings = () => {
     const clampedDuration = Math.max(1, Math.min(300, Number(draftSettings.durationMinutes) || 45));
     const next: ExamSettings = {
@@ -276,10 +440,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         (draftSettings.heroTitleLine2 || '').trim() || DEFAULT_PORTAL_BRANDING.heroTitleLine2,
       heroSubtitle:
         (draftSettings.heroSubtitle || '').trim() || DEFAULT_PORTAL_BRANDING.heroSubtitle,
+      subjects: resolveExamSubjects(draftSettings),
+      showSubjectsOnLanding: draftSettings.showSubjectsOnLanding !== false,
+      showSubjectsInLobby: draftSettings.showSubjectsInLobby !== false,
     };
     setDraftSettings(next);
     onSaveSettings(next);
-    notify('success', 'Pengaturan portal, tampilan depan & waktu ujian berhasil disimpan.');
+    notify('success', 'Pengaturan portal, mata pelajaran & waktu ujian berhasil disimpan.');
   };
 
   const handleResetBranding = () => {
@@ -333,8 +500,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // --- TAB 2 HANDLERS (STUDENTS) ---
   const parseGradeFromKelas = (raw: string): GradeLevel => {
     const upper = raw.trim().toUpperCase();
-    if (upper.startsWith('XII') || upper.includes('12')) return 'XII';
-    if (upper.startsWith('XI') || upper.includes('11')) return 'XI';
+    if (upper.startsWith('XII') || /\bXII\b|\b12\b/.test(upper)) return 'XII';
+    if (upper.startsWith('XI') || /\bXI\b|\b11\b/.test(upper)) return 'XI';
     return 'X';
   };
 
@@ -500,11 +667,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const normalizeStatus = (raw?: unknown): string => {
-    const low = String(raw || '').trim().toLowerCase();
-    if (low === 'nonaktif' || low === 'non-aktif' || low === 'tidak aktif' || low === 'inactive') {
-      return 'Nonaktif';
-    }
-    return 'Aktif';
+    return isStudentActiveStatus(raw === undefined || raw === null ? '' : String(raw))
+      ? 'Aktif'
+      : 'Nonaktif';
   };
 
   const loadStudentForEdit = (s: Student) => {
@@ -586,9 +751,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       : stuForm.grade;
     const safeFoto = sanitizeUrl(stuForm.foto.trim());
 
+    const cleanNis = stuForm.nis.replace(/[\s\u00A0]+/g, '').trim();
+    const cleanNisn = stuForm.nisn.replace(/[\s\u00A0]+/g, '').trim();
     const payload = {
-      nis: stuForm.nis.trim(),
-      nisn: stuForm.nisn.trim(),
+      nis: cleanNis,
+      nisn: cleanNisn,
       name: stuForm.name.trim(),
       grade: resolvedGrade,
       className: resolvedClassName,
@@ -600,7 +767,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       alamat: stuForm.alamat.trim(),
       noHp: stuForm.noHp.trim(),
       jenisKelamin: stuForm.jenisKelamin.trim() || 'L',
-      status: stuForm.status.trim() || 'Aktif',
+      status: normalizeStatus(stuForm.status),
       waliKelas: stuForm.waliKelas.trim(),
       guruBk: stuForm.guruBk.trim(),
       tahunAjaran: stuForm.tahunAjaran.trim() || '2026/2027',
@@ -746,8 +913,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           const parsedBirth = normalizeDateToISO(rawBirth) || (rawBirth ? String(rawBirth).trim() : '');
           return {
             id: `stu-imp-${Date.now()}-${idx}`,
-            nis: pick(r, ['NIS']),
-            nisn: pick(r, ['NISN']),
+            nis: pick(r, ['NIS']).replace(/[\s\u00A0]+/g, ''),
+            nisn: pick(r, ['NISN']).replace(/[\s\u00A0]+/g, ''),
             name: pick(r, ['Nama', 'Nama Lengkap', 'NamaSiswa']),
             grade,
             className: kelasRaw,
@@ -940,6 +1107,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       id: `pkg-${Date.now()}`,
       code: newPkgForm.code.trim().toUpperCase(),
       title: newPkgForm.title.trim(),
+      subject: newPkgForm.subject.trim() || activeSubjects[0]?.name || 'Sosiologi',
       targetGrade: newPkgForm.targetGrade,
       active: true,
       shuffleOptions: true,
@@ -950,8 +1118,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setSelectedPkgId(created.id);
     setSelectedQuestionIds([]);
     setEditingQuestionId(null);
-    setNewPkgForm({ code: '', title: '', targetGrade: 'Semua' });
-    notify('success', `Paket "${created.code}" berhasil dibuat.`);
+    setNewPkgForm({
+      code: '',
+      title: '',
+      subject: activeSubjects[0]?.name || 'Sosiologi',
+      targetGrade: 'Semua',
+    });
+    notify('success', `Paket "${created.code}" (${created.subject}) berhasil dibuat.`);
   };
 
   const updateSelectedPkg = (updater: (pkg: QuestionPackage) => QuestionPackage) => {
@@ -1441,8 +1614,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const distinctClassNames = Array.from(
+    new Set(
+      students
+        .map((s) => (s.className || '').trim())
+        .filter((c) => c && c !== 'X' && c !== 'XI' && c !== 'XII')
+    )
+  ).sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+
   const filteredStudents = students.filter((s) => {
-    const matchGrade = studentFilter === 'Semua' || s.grade === studentFilter;
+    const matchGrade =
+      studentFilter === 'Semua'
+        ? true
+        : studentFilter.startsWith('class:')
+        ? (s.className || s.grade).trim() === studentFilter.slice(6)
+        : s.grade === studentFilter;
     const q = studentSearch.trim().toLowerCase();
     const matchSearch =
       !q ||
@@ -1459,7 +1645,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const showCustomLogo = Boolean(branding.brandLogoUrl && !logoFailed);
   const firstName = session.fullName.split(' ')[0] || session.fullName;
 
-  const activeStudentsCount = students.filter((s) => (s.status || 'Aktif') === 'Aktif').length;
+  const activeStudentsCount = students.filter((s) => isStudentActiveStatus(s.status)).length;
   const activePackagesCount = packages.filter((p) => p.active && p.questions.length > 0).length;
   const tuntasCount = results.filter((r) => r.status === 'TUNTAS').length;
   const tuntasRate = results.length > 0 ? Math.round((tuntasCount / results.length) * 100) : 0;
@@ -1513,7 +1699,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'materi', label: 'Materi & Ringkasan', icon: BookOpen, badge: materials.length },
     { id: 'rekap', label: 'Rekap Nilai', icon: BarChart3, badge: results.length },
     { id: 'analisis', label: 'Analisis Butir', icon: Settings },
-    { id: 'waktu', label: 'Tampilan & Waktu Ujian', icon: Clock },
+    { id: 'waktu', label: 'Mapel, Tampilan & Waktu', icon: Clock, badge: activeSubjects.length },
     { id: 'akun', label: 'Akun Guru & Webhook', icon: KeyRound, superOnly: true },
   ];
 
@@ -1554,8 +1740,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         },
         {
           id: 'waktu' as AdminTab,
-          title: 'Tampilan & Waktu',
-          subtitle: `Logo, Hero · ${draftSettings.durationMinutes}m`,
+          title: 'Mapel & Tampilan',
+          subtitle: `${activeSubjects.length} mapel · ${draftSettings.durationMinutes}m`,
           icon: Clock,
           image: iconFokusImg,
           cardBg: 'bg-[#F0FDF4]',
@@ -2624,6 +2810,265 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                 </div>
 
+                {/* Pengaturan Mata Pelajaran */}
+                <div className="pt-6 border-t border-[#E2E8F0] space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-display text-lg font-bold text-[#0F172A]">
+                        Pengaturan Mata Pelajaran
+                      </h3>
+                      <p className="text-xs text-[#475569] mt-0.5">
+                        Atur daftar mata pelajaran, status aktif, serta penampilannya di Halaman Depan dan Lobi Siswa.
+                      </p>
+                    </div>
+                    <span className="text-xs font-bold text-[#1D4ED8] bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-1 rounded-full tabular-nums">
+                      {activeSubjects.length} Aktif / {managedSubjects.length} Total
+                    </span>
+                  </div>
+
+                  {/* Toggle Visibilitas Global */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-start gap-2.5 cursor-pointer hover:border-[#93C5FD]">
+                      <input
+                        type="checkbox"
+                        checked={draftSettings.showSubjectsOnLanding !== false}
+                        onChange={(e) =>
+                          persistSubjectsSettings(managedSubjects, {
+                            showSubjectsOnLanding: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 mt-0.5 accent-[#2563EB]"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-[#0F172A]">
+                          Tampilkan di Halaman Depan
+                        </div>
+                        <div className="text-[11px] text-[#64748B] mt-0.5">
+                          Menampilkan kartu &amp; filter mata pelajaran di bagian Pustaka halaman depan.
+                        </div>
+                      </div>
+                    </label>
+
+                    <label className="p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-start gap-2.5 cursor-pointer hover:border-[#93C5FD]">
+                      <input
+                        type="checkbox"
+                        checked={draftSettings.showSubjectsInLobby !== false}
+                        onChange={(e) =>
+                          persistSubjectsSettings(managedSubjects, {
+                            showSubjectsInLobby: e.target.checked,
+                          })
+                        }
+                        className="w-4 h-4 mt-0.5 accent-[#2563EB]"
+                      />
+                      <div>
+                        <div className="text-xs font-bold text-[#0F172A]">
+                          Tampilkan di Lobi Siswa
+                        </div>
+                        <div className="text-[11px] text-[#64748B] mt-0.5">
+                          Menampilkan label mapel pada paket ujian &amp; filter materi di dashboard siswa.
+                        </div>
+                      </div>
+                    </label>
+                  </div>
+
+                  {/* Form Tambah / Edit Mata Pelajaran */}
+                  <form
+                    onSubmit={handleSaveSubject}
+                    className="p-4 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] space-y-3"
+                  >
+                    <div className="text-xs font-bold text-[#0F172A]">
+                      {editingSubjectId ? 'Edit Mata Pelajaran' : 'Tambah Mata Pelajaran Baru'}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                      <input
+                        type="text"
+                        placeholder="Kode (mis. EKO)"
+                        value={subjectForm.code}
+                        onChange={(e) =>
+                          setSubjectForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))
+                        }
+                        className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs font-mono uppercase"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Nama Mata Pelajaran *"
+                        value={subjectForm.name}
+                        onChange={(e) => setSubjectForm((f) => ({ ...f, name: e.target.value }))}
+                        className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
+                      />
+                      <select
+                        value={subjectForm.targetGrade}
+                        onChange={(e) =>
+                          setSubjectForm((f) => ({
+                            ...f,
+                            targetGrade: e.target.value as TargetClass,
+                          }))
+                        }
+                        className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
+                      >
+                        <option value="Semua">Semua Kelas (X–XII)</option>
+                        <option value="X">Kelas X</option>
+                        <option value="XI">Kelas XI</option>
+                        <option value="XII">Kelas XII</option>
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      placeholder="Deskripsi singkat cakupan materi (opsional)"
+                      value={subjectForm.description}
+                      onChange={(e) =>
+                        setSubjectForm((f) => ({ ...f, description: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
+                    />
+
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[#334155]">
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={subjectForm.active}
+                            onChange={(e) =>
+                              setSubjectForm((f) => ({ ...f, active: e.target.checked }))
+                            }
+                            className="w-4 h-4 accent-[#2563EB]"
+                          />
+                          Aktif
+                        </label>
+                        <label className="flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={subjectForm.showOnLanding}
+                            onChange={(e) =>
+                              setSubjectForm((f) => ({ ...f, showOnLanding: e.target.checked }))
+                            }
+                            className="w-4 h-4 accent-[#2563EB]"
+                          />
+                          Tampilkan di Halaman Depan
+                        </label>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {editingSubjectId && (
+                          <button
+                            type="button"
+                            onClick={resetSubjectForm}
+                            className="px-3 py-1.5 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold"
+                          >
+                            Batal
+                          </button>
+                        )}
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {editingSubjectId ? 'Simpan Perubahan' : 'Tambah Mapel'}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick Add Presets */}
+                    <div className="pt-2 border-t border-[#E2E8F0] space-y-1.5">
+                      <div className="text-[11px] font-semibold text-[#64748B]">
+                        Tambah Cepat Mapel SMA:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SUBJECT_PRESETS.map((preset) => {
+                          const exists = managedSubjects.some(
+                            (s) => s.name.toLowerCase() === preset.name.toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={preset.code}
+                              type="button"
+                              disabled={exists}
+                              onClick={() => handleQuickAddPresetSubject(preset)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                exists
+                                  ? 'bg-[#DCFCE7] border-[#BBF7D0] text-[#15803D] cursor-default'
+                                  : 'bg-white border-[#CBD5E1] hover:border-[#2563EB] hover:text-[#1D4ED8] text-[#334155]'
+                              }`}
+                            >
+                              {exists ? `✓ ${preset.name}` : `+ ${preset.name}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </form>
+
+                  {/* Daftar Mata Pelajaran Terdaftar */}
+                  <div className="space-y-2">
+                    {managedSubjects.map((subj) => (
+                      <div
+                        key={subj.id}
+                        className={`p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          editingSubjectId === subj.id
+                            ? 'bg-[#EFF6FF]/70 border-[#93C5FD]'
+                            : 'bg-white border-[#E2E8F0]'
+                        }`}
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0369A1]">
+                              {subj.code}
+                            </span>
+                            <span className="font-bold text-sm text-[#0F172A]">{subj.name}</span>
+                            <span className="text-[11px] text-[#64748B]">
+                              · {subj.targetGrade === 'Semua' ? 'Kelas X–XII' : `Kelas ${subj.targetGrade}`}
+                            </span>
+                          </div>
+                          {subj.description && (
+                            <p className="text-xs text-[#64748B] truncate">{subj.description}</p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSubjectProp(subj.id, 'active')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              subj.active
+                                ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#15803D]'
+                                : 'bg-slate-100 border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {subj.active ? 'Aktif' : 'Nonaktif'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleSubjectProp(subj.id, 'showOnLanding')}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                              subj.showOnLanding
+                                ? 'bg-[#DBEAFE] border-[#93C5FD] text-[#1D4ED8]'
+                                : 'bg-slate-100 border-slate-200 text-slate-500'
+                            }`}
+                          >
+                            {subj.showOnLanding ? 'Tampil di Depan' : 'Tersembunyi'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleLoadSubjectForEdit(subj)}
+                            className="px-2 py-1 text-xs font-semibold text-[#0F172A] underline"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSubject(subj)}
+                            aria-label={`Hapus ${subj.name}`}
+                            className="p-1.5 text-red-700 hover:bg-red-50 rounded-lg"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="pt-2">
                   <button
                     type="button"
@@ -2795,20 +3240,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onChange={(e) => setStudentSearch(e.target.value)}
                       className="px-3 py-1.5 rounded-xl bg-white border border-[#CBD5E1] text-xs w-56"
                     />
-                    <div className="flex items-center gap-1 p-1 bg-[#EAE0C3] rounded-xl">
-                      {(['Semua', 'X', 'XI', 'XII'] as TargetClass[]).map((g) => (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => setStudentFilter(g)}
-                          className={`px-3 py-1 text-xs font-semibold rounded-lg ${
-                            studentFilter === g ? 'bg-[#2563EB] text-white' : 'text-[#0F172A]'
-                          }`}
-                        >
-                          {g === 'Semua' ? 'Semua' : `Kelas ${g}`}
-                        </button>
-                      ))}
-                    </div>
+                    <select
+                      aria-label="Filter kelas siswa"
+                      value={studentFilter}
+                      onChange={(e) => setStudentFilter(e.target.value)}
+                      className="px-3 py-1.5 rounded-xl bg-white border border-[#CBD5E1] text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
+                    >
+                      <option value="Semua">Semua Kelas</option>
+                      <optgroup label="Per Jenjang">
+                        <option value="X">Kelas X</option>
+                        <option value="XI">Kelas XI</option>
+                        <option value="XII">Kelas XII</option>
+                      </optgroup>
+                      {distinctClassNames.length > 0 && (
+                        <optgroup label="Per Rombel">
+                          {distinctClassNames.map((cls) => (
+                            <option key={cls} value={`class:${cls}`}>
+                              {cls}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
                   </div>
                 </div>
 
@@ -2926,15 +3379,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               {s.tahunAjaran || '-'}
                             </td>
                             <td className="py-2.5 px-2.5 font-semibold whitespace-nowrap">
-                              <span
-                                className={
-                                  (s.status || 'Aktif') === 'Aktif'
-                                    ? 'text-emerald-700'
-                                    : 'text-red-700'
-                                }
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextStatus = isStudentActiveStatus(s.status)
+                                    ? 'Nonaktif'
+                                    : 'Aktif';
+                                  onSaveStudents(
+                                    students.map((item) =>
+                                      item.id === s.id ? { ...item, status: nextStatus } : item
+                                    )
+                                  );
+                                  notify(
+                                    'info',
+                                    `Status ${s.name} diubah menjadi ${nextStatus}.`
+                                  );
+                                }}
+                                title="Klik untuk mengubah status Aktif / Nonaktif"
+                                className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold transition-colors ${
+                                  isStudentActiveStatus(s.status)
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                    : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+                                }`}
                               >
-                                {s.status || 'Aktif'}
-                              </span>
+                                {isStudentActiveStatus(s.status) ? 'Aktif' : 'Nonaktif'}
+                              </button>
                             </td>
                             <td className="py-2.5 px-2.5 text-right space-x-2 whitespace-nowrap">
                               <button
@@ -3004,13 +3473,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
                   />
                   <div className="grid grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      placeholder="Mata Pelajaran / Bidang"
-                      value={matForm.subject}
-                      onChange={(e) => setMatForm((f) => ({ ...f, subject: e.target.value }))}
-                      className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
-                    />
+                    <div>
+                      <input
+                        type="text"
+                        list="admin-subject-options"
+                        placeholder="Mata Pelajaran / Bidang"
+                        value={matForm.subject}
+                        onChange={(e) => setMatForm((f) => ({ ...f, subject: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-sm"
+                      />
+                      <datalist id="admin-subject-options">
+                        {managedSubjects.map((s) => (
+                          <option key={s.id} value={s.name} />
+                        ))}
+                      </datalist>
+                    </div>
                     <select
                       value={matForm.targetGrade}
                       onChange={(e) =>
@@ -3024,6 +3501,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <option value="XII">Target: Kelas XII</option>
                     </select>
                   </div>
+                  {activeSubjects.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-semibold text-[#64748B]">Pilih Mapel:</span>
+                      {activeSubjects.map((s) => (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => setMatForm((f) => ({ ...f, subject: s.name }))}
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                            matForm.subject.toLowerCase().includes(s.name.toLowerCase())
+                              ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                              : 'bg-white border-[#CBD5E1] text-[#475569] hover:border-[#93C5FD]'
+                          }`}
+                        >
+                          {s.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <textarea
                     rows={2}
                     placeholder="Ringkasan Materi"
@@ -3352,7 +3848,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </div>
                             <div className="font-semibold text-sm mt-0.5 truncate">{p.title}</div>
                             <div className="text-xs opacity-75 mt-0.5">
-                              Kelas {p.targetGrade} · {p.questions.length} Soal
+                              {resolvePackageSubject(p)} · Kelas {p.targetGrade} · {p.questions.length} Soal
                             </div>
                           </button>
                           <div className="flex items-center justify-end gap-2 mt-2 pt-2 border-t border-current/15">
@@ -3360,7 +3856,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               type="button"
                               onClick={() => {
                                 setSelectedPkgId(p.id);
-                                setPkgMetaForm({ code: p.code, title: p.title });
+                                setPkgMetaForm({
+                                  code: p.code,
+                                  title: p.title,
+                                  subject: resolvePackageSubject(p),
+                                });
                                 setEditingPkgMeta(true);
                               }}
                               className="text-[11px] font-semibold underline"
@@ -3401,6 +3901,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       onChange={(e) => setNewPkgForm((f) => ({ ...f, title: e.target.value }))}
                       className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                     />
+                    <input
+                      type="text"
+                      list="admin-pkg-subject-options"
+                      placeholder="Mata Pelajaran (mis. Sosiologi)"
+                      value={newPkgForm.subject}
+                      onChange={(e) => setNewPkgForm((f) => ({ ...f, subject: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
+                    />
+                    <datalist id="admin-pkg-subject-options">
+                      {managedSubjects.map((s) => (
+                        <option key={s.id} value={s.name} />
+                      ))}
+                    </datalist>
                     <select
                       value={newPkgForm.targetGrade}
                       onChange={(e) =>
@@ -3432,7 +3945,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {editingPkgMeta ? (
                         <div className="p-4 rounded-xl bg-[#F8FAFC] border border-[#93C5FD] space-y-3">
                           <div className="text-xs font-bold">Edit Identitas Paket</div>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                             <input
                               type="text"
                               value={pkgMetaForm.code}
@@ -3451,6 +3964,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               placeholder="Judul Paket"
                               className="sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
                             />
+                            <input
+                              type="text"
+                              list="admin-pkg-subject-options"
+                              value={pkgMetaForm.subject}
+                              onChange={(e) =>
+                                setPkgMetaForm((f) => ({ ...f, subject: e.target.value }))
+                              }
+                              placeholder="Mata Pelajaran"
+                              className="px-3 py-2 rounded-xl bg-white border border-[#CBD5E1] text-xs"
+                            />
                           </div>
                           <div className="flex gap-2">
                             <button
@@ -3461,9 +3984,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   ...p,
                                   code: pkgMetaForm.code.trim().toUpperCase(),
                                   title: pkgMetaForm.title.trim(),
+                                  subject: pkgMetaForm.subject.trim() || resolvePackageSubject(p),
                                 }));
                                 setEditingPkgMeta(false);
-                                notify('success', 'Identitas paket diperbarui.');
+                                notify('success', 'Identitas & mata pelajaran paket diperbarui.');
                               }}
                               className="px-4 py-1.5 rounded-lg bg-[#2563EB] text-white text-xs font-bold"
                             >
@@ -3481,9 +4005,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       ) : (
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
-                            <span className="font-mono text-xs font-bold text-[#B45309]">
-                              {selectedPkg.code}
-                            </span>
+                            <div className="flex items-center gap-2 text-xs font-bold">
+                              <span className="font-mono text-[#B45309]">
+                                {selectedPkg.code}
+                              </span>
+                              <span className="text-[#94A3B8]">·</span>
+                              <span className="text-[#0284C7]">
+                                {resolvePackageSubject(selectedPkg)}
+                              </span>
+                            </div>
                             <h3 className="font-display text-xl font-bold">{selectedPkg.title}</h3>
                           </div>
 

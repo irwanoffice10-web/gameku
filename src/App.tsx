@@ -24,7 +24,12 @@ import {
   Student,
   TeacherAccount,
 } from './types';
-import { resolvePortalBranding, sanitizeUrl } from './utils/security';
+import {
+  isStudentActiveStatus,
+  isStudentIdMatch,
+  resolvePortalBranding,
+  sanitizeUrl,
+} from './utils/security';
 import { assignAntiCheatPackage, storage } from './utils/storage';
 
 type AppView = 'landing' | 'lobby' | 'game' | 'result' | 'admin';
@@ -44,9 +49,12 @@ export default function App() {
   const initialRestoredSession = (() => {
     const saved = storage.getStudentSession();
     if (!saved) return null;
-    const matchedStudent = students.find(
-      (s) => s.nis === saved.nis && s.nisn === saved.nisn
+    const matches = students.filter(
+      (s) =>
+        (saved.studentId && s.id === saved.studentId) ||
+        (isStudentIdMatch(s.nis, saved.nis) && isStudentIdMatch(s.nisn, saved.nisn))
     );
+    const matchedStudent = matches.find((s) => isStudentActiveStatus(s.status));
     if (!matchedStudent) {
       storage.saveStudentSession(null);
       return null;
@@ -54,7 +62,6 @@ export default function App() {
     const matchedPkg =
       packages.find((p) => p.id === saved.packageId && p.active && p.questions.length > 0) ||
       assignAntiCheatPackage(matchedStudent, packages);
-    if (!matchedPkg) return null;
     return { student: matchedStudent, pkg: matchedPkg };
   })();
 
@@ -101,15 +108,30 @@ export default function App() {
     setStudents(next);
     storage.saveStudents(next);
     if (activeStudent && !isPreviewTest) {
-      const updated = next.find(
-        (s) => s.nis === activeStudent.nis && s.nisn === activeStudent.nisn
-      );
-      if (!updated) {
+      const updated =
+        next.find((s) => s.id === activeStudent.id) ||
+        next.find(
+          (s) =>
+            isStudentIdMatch(s.nis, activeStudent.nis) &&
+            isStudentIdMatch(s.nisn, activeStudent.nisn)
+        );
+      if (!updated || !isStudentActiveStatus(updated.status)) {
         storage.saveStudentSession(null);
         setActiveStudent(null);
         setAssignedPkg(null);
+        if (view === 'lobby' || view === 'game') {
+          setView('landing');
+        }
       } else {
         setActiveStudent(updated);
+        const nextPkg = assignAntiCheatPackage(updated, packages);
+        setAssignedPkg(nextPkg);
+        storage.saveStudentSession({
+          studentId: updated.id,
+          nis: updated.nis,
+          nisn: updated.nisn,
+          packageId: nextPkg?.id || '',
+        });
       }
     }
   };
@@ -124,6 +146,12 @@ export default function App() {
   const handleSavePackages = (next: QuestionPackage[]) => {
     setPackages(next);
     storage.savePackages(next);
+    if (activeStudent && !isPreviewTest) {
+      const kept =
+        assignedPkg &&
+        next.find((p) => p.id === assignedPkg.id && p.active && p.questions.length > 0);
+      setAssignedPkg(kept || assignAntiCheatPackage(activeStudent, next));
+    }
   };
   const handleSaveSettings = (next: ExamSettings) => {
     setSettings(next);
@@ -140,16 +168,16 @@ export default function App() {
 
   // Student authentication flow
   const handleStudentAuthenticated = (student: Student) => {
-    const pkg = assignAntiCheatPackage(student, packages);
-    if (!pkg) {
-      notify('error', 'Belum ada paket soal aktif yang siap digunakan.');
+    if (!isStudentActiveStatus(student.status)) {
+      notify('error', 'Status peserta Nonaktif. Silakan hubungi Wali Kelas atau Admin.');
       return;
     }
+    const pkg = assignAntiCheatPackage(student, packages);
     storage.saveStudentSession({
       studentId: student.id,
       nis: student.nis,
       nisn: student.nisn,
-      packageId: pkg.id,
+      packageId: pkg?.id || '',
     });
     setActiveStudent(student);
     setAssignedPkg(pkg);
@@ -157,19 +185,22 @@ export default function App() {
     setAuthModalOpen(false);
     setIsPreviewTest(false);
     setView('lobby');
-    notify('success', `Selamat datang, ${student.name}! Paket ${pkg.code} siap.`);
+    if (pkg) {
+      notify('success', `Selamat datang, ${student.name}! Paket ${pkg.code} siap.`);
+    } else {
+      notify(
+        'info',
+        `Selamat datang, ${student.name}! Lobi dibuka (belum ada paket soal aktif).`
+      );
+    }
   };
 
   const handleOpenStudentGateOrLobby = () => {
-    if (activeStudent && !isPreviewTest) {
+    if (activeStudent && !isPreviewTest && isStudentActiveStatus(activeStudent.status)) {
       const pkg =
-        (assignedPkg && assignedPkg.active && assignedPkg.questions.length > 0
+        assignedPkg && assignedPkg.active && assignedPkg.questions.length > 0
           ? assignedPkg
-          : assignAntiCheatPackage(activeStudent, packages));
-      if (!pkg) {
-        notify('error', 'Belum ada paket soal aktif yang siap digunakan.');
-        return;
-      }
+          : assignAntiCheatPackage(activeStudent, packages);
       setAssignedPkg(pkg);
       setRunPackage(null);
       setView('lobby');
@@ -311,7 +342,12 @@ export default function App() {
             setRunPackage(null);
             const saved = storage.getStudentSession();
             const restored = saved
-              ? students.find((s) => s.nis === saved.nis && s.nisn === saved.nisn) ?? null
+              ? students.find(
+                  (s) =>
+                    isStudentActiveStatus(s.status) &&
+                    ((saved.studentId && s.id === saved.studentId) ||
+                      (isStudentIdMatch(s.nis, saved.nis) && isStudentIdMatch(s.nisn, saved.nisn)))
+                ) ?? null
               : null;
             setActiveStudent(restored);
             setAssignedPkg(

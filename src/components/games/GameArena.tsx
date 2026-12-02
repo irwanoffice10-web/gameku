@@ -27,7 +27,7 @@ import {
   Student,
 } from '../../types';
 import { soundEngine } from '../../utils/audio';
-import { formatTimeMMSS, getSecondsUntilCutoff } from '../../utils/security';
+import { formatTimeMMSS, getSecondsUntilCutoff, resolvePackageSubject } from '../../utils/security';
 import { QuestionModal } from '../QuestionModal';
 import { DirectExamArena, DirectExamItem } from './DirectExamArena';
 import { LaneDefenseCanvas } from './LaneDefenseCanvas';
@@ -219,6 +219,7 @@ export const GameArena: React.FC<GameArenaProps> = ({
       packageId: pkg.id,
       packageCode: pkg.code,
       packageTitle: pkg.title,
+      subject: resolvePackageSubject(pkg),
       gameMode,
       score,
       correctCount,

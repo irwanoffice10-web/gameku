@@ -7,7 +7,7 @@ import {
   Student,
   TeacherAccount,
 } from '../types';
-import { simpleHash } from '../utils/security';
+import { DEFAULT_SUBJECTS, simpleHash } from '../utils/security';
 import { MODUL_SOSIOLOGI_X_SECTIONS } from './modulSosiologiXContent';
 import { MODUL_SOSIOLOGI_XI_SECTIONS } from './modulSosiologiXIContent';
 import { SOSIOLOGI_X_PACKAGES } from './sosiologiKelasX';
@@ -557,6 +557,9 @@ export const SEED_SETTINGS: ExamSettings = {
   heroTitleLine2: 'Lewat Petualangan',
   heroSubtitle:
     'Dunia belajar interaktif dan simulasi ujian berbasis NIS/NISN yang terasa seperti ekspedisi seru!',
+  subjects: DEFAULT_SUBJECTS,
+  showSubjectsOnLanding: true,
+  showSubjectsInLobby: true,
 };
 
 export const SEED_ACCOUNTS: TeacherAccount[] = [

@@ -5,6 +5,16 @@ export type GamePolicy = 'free' | 'locked_by_grade';
 export type CognitiveLevel = 'C4' | 'C5' | 'C6';
 export type QuestionType = 'PG' | 'PGK' | 'BS';
 
+export interface SubjectItem {
+  id: string;
+  code: string;
+  name: string;
+  targetGrade: TargetClass;
+  active: boolean;
+  showOnLanding: boolean;
+  description?: string;
+}
+
 export interface Student {
   id: string;
   nis: string;
@@ -72,6 +82,7 @@ export interface QuestionPackage {
   id: string;
   code: string; // e.g., "PKT-A", "PKT-B"
   title: string;
+  subject?: string;
   targetGrade: TargetClass;
   active: boolean;
   shuffleOptions: boolean;
@@ -93,6 +104,9 @@ export interface ExamSettings {
   heroTitleLine1?: string;
   heroTitleLine2?: string;
   heroSubtitle?: string;
+  subjects?: SubjectItem[];
+  showSubjectsOnLanding?: boolean;
+  showSubjectsInLobby?: boolean;
 }
 
 export interface TeacherAccount {
@@ -128,6 +142,7 @@ export interface ExamResult {
   packageId: string;
   packageCode: string;
   packageTitle: string;
+  subject?: string;
   gameMode: GameMode;
   score: number; // 0 - 100
   correctCount: number;

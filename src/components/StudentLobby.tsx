@@ -44,6 +44,8 @@ import {
   getGameModeLabel,
   getRecommendedGameMode,
   isWithinSchedule,
+  resolveExamSubjects,
+  resolvePackageSubject,
   resolvePortalBranding,
 } from '../utils/security';
 import { NusaQuestBookLogo } from './StorybookArt';
@@ -175,26 +177,40 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
   const [selectedMode, setSelectedMode] = useState<GameMode>(recommendedMode);
   const [focusPickerOpen, setFocusPickerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [subjectFilter, setSubjectFilter] = useState<string>('Semua');
+  const [focusSubjectFilter, setFocusSubjectFilter] = useState<string>('Semua');
   const [leaderboardScope, setLeaderboardScope] = useState<'grade' | 'all'>('grade');
   const [logoFailed, setLogoFailed] = useState(false);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [failedTiles, setFailedTiles] = useState<Record<string, boolean>>({});
+
+  const showSubjectsInLobby = settings.showSubjectsInLobby !== false;
+  const activeSubjects = useMemo(
+    () =>
+      resolveExamSubjects(settings).filter(
+        (s) => s.active && (s.targetGrade === 'Semua' || s.targetGrade === student.grade)
+      ),
+    [settings, student.grade]
+  );
+  const effectiveSubjectFilter =
+    showSubjectsInLobby &&
+    subjectFilter !== 'Semua' &&
+    activeSubjects.some((s) => s.name === subjectFilter)
+      ? subjectFilter
+      : 'Semua';
 
   const branding = resolvePortalBranding(settings);
   const showCustomLogo = Boolean(branding.brandLogoUrl && !logoFailed);
   const schedule = isWithinSchedule(settings);
   const firstName = student.name.split(' ')[0] || student.name;
 
-  const gradeActivePackages = useMemo(
-    () =>
-      packages.filter(
-        (p) =>
-          p.active &&
-          p.questions.length > 0 &&
-          (p.targetGrade === student.grade || p.targetGrade === 'Semua')
-      ),
-    [packages, student.grade]
-  );
+  const gradeActivePackages = useMemo(() => {
+    const active = packages.filter((p) => p.active && p.questions.length > 0);
+    const matching = active.filter(
+      (p) => p.targetGrade === student.grade || p.targetGrade === 'Semua'
+    );
+    return matching.length > 0 ? matching : active;
+  }, [packages, student.grade]);
 
   const sortedPackages = useMemo(() => {
     return [...gradeActivePackages].sort((a, b) => {
@@ -233,14 +249,18 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
 
   const query = searchQuery.trim().toLowerCase();
   const filteredMaterials = useMemo(() => {
-    if (!query) return relevantMaterials;
-    return relevantMaterials.filter(
-      (m) =>
+    return relevantMaterials.filter((m) => {
+      const matchQuery =
+        !query ||
         m.title.toLowerCase().includes(query) ||
         m.subject.toLowerCase().includes(query) ||
-        m.summary.toLowerCase().includes(query)
-    );
-  }, [relevantMaterials, query]);
+        m.summary.toLowerCase().includes(query);
+      const matchSubj =
+        effectiveSubjectFilter === 'Semua' ||
+        `${m.subject} ${m.title}`.toLowerCase().includes(effectiveSubjectFilter.toLowerCase());
+      return matchQuery && matchSubj;
+    });
+  }, [relevantMaterials, query, effectiveSubjectFilter]);
 
   const filteredGlossary = useMemo(() => {
     if (!query) return relevantGlossary;
@@ -659,6 +679,14 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
                     {/* Right Hero Visual + Floating Packet Chip */}
                     <div className="flex flex-col items-end gap-3 shrink-0">
                       <div className="px-3.5 py-2 rounded-full bg-white/95 border border-[#DBEAFE] shadow-xs text-xs font-bold text-[#0F172A] inline-flex items-center gap-2 whitespace-nowrap">
+                        {showSubjectsInLobby && assignedPackage && (
+                          <>
+                            <span className="text-[#0284C7]">
+                              {resolvePackageSubject(assignedPackage)}
+                            </span>
+                            <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                          </>
+                        )}
                         <span className="text-[#2563EB] font-mono">
                           {assignedPackage ? assignedPackage.code : 'BELUM ADA'}
                         </span>
@@ -717,7 +745,9 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
                         </div>
                         <div className="text-xs text-[#475569] tabular-nums">
                           {assignedPackage
-                            ? `${assignedPackage.code} · ${Math.min(
+                            ? `${
+                                showSubjectsInLobby ? `${resolvePackageSubject(assignedPackage)} · ` : ''
+                              }${assignedPackage.code} · ${Math.min(
                                 assignedPackage.questionsPerSession,
                                 assignedPackage.questions.length
                               )} Butir HOTS · ${settings.durationMinutes} Menit`
@@ -868,9 +898,9 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
 
                 {/* 4. Study Modules & Kisi-Kisi Row (Popular Topics style) */}
                 <section className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="font-display text-lg font-bold text-[#0F172A]">
-                      Materi & Kisi-Kisi Kelas {student.grade}
+                      Materi &amp; Kisi-Kisi Kelas {student.grade}
                     </h2>
                     <button
                       type="button"
@@ -880,6 +910,36 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
                       Semua Materi ({relevantMaterials.length})
                     </button>
                   </div>
+
+                  {showSubjectsInLobby && activeSubjects.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSubjectFilter('Semua')}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          effectiveSubjectFilter === 'Semua'
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                            : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#93C5FD]'
+                        }`}
+                      >
+                        Semua Mapel
+                      </button>
+                      {activeSubjects.map((subj) => (
+                        <button
+                          key={subj.id}
+                          type="button"
+                          onClick={() => setSubjectFilter(subj.name)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                            effectiveSubjectFilter === subj.name
+                              ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                              : 'bg-white text-[#475569] border-[#E2E8F0] hover:border-[#93C5FD]'
+                          }`}
+                        >
+                          {subj.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   {filteredMaterials.length === 0 ? (
                     <div className="bg-white border border-[#E2E8F0] rounded-2xl p-6 text-center text-sm text-[#64748B]">
@@ -1231,13 +1291,44 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
           {/* SUB-VIEW: MATERI & MODUL */}
           {activeTab === 'materi' && (
             <section className="space-y-5">
-              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6">
-                <h1 className="font-display text-2xl font-bold text-[#0F172A]">
-                  Materi & Kisi-Kisi Otomatis (Kelas {student.grade})
-                </h1>
-                <p className="text-sm text-[#475569] mt-1">
-                  Baca dokumen asli PDF dan sajian interaktif lengkap dengan pencarian bab serta latihan soal mandiri.
-                </p>
+              <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 sm:p-6 space-y-3">
+                <div>
+                  <h1 className="font-display text-2xl font-bold text-[#0F172A]">
+                    Materi &amp; Kisi-Kisi Otomatis (Kelas {student.grade})
+                  </h1>
+                  <p className="text-sm text-[#475569] mt-1">
+                    Baca dokumen asli PDF dan sajian interaktif lengkap dengan pencarian bab serta latihan soal mandiri.
+                  </p>
+                </div>
+                {showSubjectsInLobby && activeSubjects.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSubjectFilter('Semua')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                        effectiveSubjectFilter === 'Semua'
+                          ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                          : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:border-[#93C5FD]'
+                      }`}
+                    >
+                      Semua Mapel
+                    </button>
+                    {activeSubjects.map((subj) => (
+                      <button
+                        key={subj.id}
+                        type="button"
+                        onClick={() => setSubjectFilter(subj.name)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          effectiveSubjectFilter === subj.name
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                            : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:border-[#93C5FD]'
+                        }`}
+                      >
+                        {subj.name}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {filteredMaterials.length === 0 ? (
@@ -1474,16 +1565,61 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-[#F8FAFC]">
+              {showSubjectsInLobby &&
+                (() => {
+                  const distinctSubj = Array.from(
+                    new Set(sortedPackages.map((p) => resolvePackageSubject(p)))
+                  );
+                  if (distinctSubj.length <= 1) return null;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                      <button
+                        type="button"
+                        onClick={() => setFocusSubjectFilter('Semua')}
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
+                          focusSubjectFilter === 'Semua'
+                            ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                            : 'bg-white text-[#475569] border-[#E2E8F0]'
+                        }`}
+                      >
+                        Semua Mapel
+                      </button>
+                      {distinctSubj.map((subjName) => (
+                        <button
+                          key={subjName}
+                          type="button"
+                          onClick={() => setFocusSubjectFilter(subjName)}
+                          className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
+                            focusSubjectFilter === subjName
+                              ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                              : 'bg-white text-[#475569] border-[#E2E8F0]'
+                          }`}
+                        >
+                          {subjName}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
+
               {sortedPackages.length === 0 ? (
                 <div className="p-6 text-center text-sm text-[#64748B] border border-dashed border-[#CBD5E1] rounded-xl bg-white">
                   Belum ada paket soal aktif yang tersedia untuk jenjang Kelas {student.grade}.
                 </div>
               ) : (
-                sortedPackages.map((pkg) => {
+                sortedPackages
+                  .filter(
+                    (pkg) =>
+                      !showSubjectsInLobby ||
+                      focusSubjectFilter === 'Semua' ||
+                      resolvePackageSubject(pkg) === focusSubjectFilter
+                  )
+                  .map((pkg) => {
                   const isChosen = chosenFocusPkgId === pkg.id;
                   const isAssigned = assignedPackage?.id === pkg.id;
                   const isGradeMatch = pkg.targetGrade === student.grade;
                   const count = Math.min(pkg.questionsPerSession, pkg.questions.length);
+                  const pkgSubj = resolvePackageSubject(pkg);
 
                   return (
                     <div
@@ -1505,6 +1641,12 @@ export const StudentLobby: React.FC<StudentLobbyProps> = ({
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#475569]">
+                          {showSubjectsInLobby && (
+                            <>
+                              <span className="text-[#0284C7]">{pkgSubj}</span>
+                              <span aria-hidden="true">·</span>
+                            </>
+                          )}
                           <span className="font-mono text-[#1D4ED8]">{pkg.code}</span>
                           <span aria-hidden="true">·</span>
                           <span>Kelas {pkg.targetGrade}</span>
